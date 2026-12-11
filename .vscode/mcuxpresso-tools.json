@@ -1,0 +1,16 @@
+{
+  "version": "25.3",
+  "toolchainPath": "${userHome}/.mcuxpressotools/arm-gnu-toolchain-14.2.rel1-mingw-w64-x86_64-arm-none-eabi",
+  "linkedProjects": [],
+  "trustZoneType": "none",
+  "multicoreType": "none",
+  "projectType": "sdk-v2-freestanding",
+  "projectName": "frdmmcxa153_bl_driver",
+  "sdk": {
+    "path": "d:\\NXP\\SDK\\frdm_mcxa153",
+    "version": "26.9.0",
+    "boardId": "frdmmcxa153",
+    "deviceId": "MCXA153",
+    "coreId": "cm33_core0"
+  }
+}

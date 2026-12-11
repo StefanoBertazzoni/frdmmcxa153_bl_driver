@@ -1,0 +1,28 @@
+# Build directories
+/debug/
+/release/
+/build/
+
+# CMake generated files
+CMakeCache.txt
+CMakeFiles/
+compile_commands.json
+
+# Compiled files
+*.o
+*.obj
+*.elf
+*.hex
+*.bin
+*.map
+*.axf
+
+# Temporary files
+*.tmp
+*.bak
+
+# MCUXpresso SDK repository
+/__repo__/
+
+# West metadata
+/.west/

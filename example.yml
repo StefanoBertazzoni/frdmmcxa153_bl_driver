@@ -1,0 +1,20 @@
+pwm:
+  boards:
+    frdmmcxa153: []
+  contents:
+    document:
+      brief: The PWM project is a simple demonstration program of the SDK PWM driver.The
+        pulse width modulator (PWM) module contains PWM submodules, each of which
+        is set up to control a single half-bridge power stage.Fault channel support
+        is provided. This PWM module can generate various switching patterns, including
+        highly sophisticated waveforms.It can be used to control all known Switched
+        Mode Power Supplies (SMPS) topologies.
+      category: driver_examples/pwm/pwm_3ph
+      example_readme:
+      - examples/driver_examples/pwm/pwm_3ph/readme.md
+      - ${board_root}/${board}/driver_examples/pwm/example_board_readme.md
+      - ${board_root}/${board}/examples_shared_readme.md
+      name: pwm${core_id_suffix_name}
+    meta_path: examples/driver_examples/pwm/pwm_3ph
+    project-root-path: boards/${board}/driver_examples/pwm/pwm_3ph/${multicore_foldername}
+  section-type: freestanding_application

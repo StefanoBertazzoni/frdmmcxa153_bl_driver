@@ -1,0 +1,210 @@
+{
+    "$schema": "https://mcuxpresso.nxp.com/staticdata/mcux/schema/project_info/project_info_schema_3.0.json",
+    "projects": [
+        {
+            "projectRootPath": "D:/Test/frdmmcxa153_bl_driver",
+            "name": "frdmmcxa153_bl_driver",
+            "device_package": "MCXA153VLH",
+            "board": "frdmmcxa153",
+            "source_generated_cmake_file_path": "D:/Test/frdmmcxa153_bl_driver/frdmmcxa153/cfg_tools_generated.cmake",
+            "component_edit_prj_file_path": "D:/Test/frdmmcxa153_bl_driver/prj.conf",
+            "component_id_map_path": "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/tool_data/misc/component_id_map.yml",
+            "includes": [
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/drivers/eqdc",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/components/debug_console_lite",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/drivers/inputmux",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/drivers/lpuart",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/components/str",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/drivers/mcx_spc",
+                "D:/Test/frdmmcxa153_bl_driver/frdmmcxa153/pwm",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/drivers/common",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/components/assert",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/arch/arm/CMSIS/Core/Include",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/drivers/port",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/components/uart",
+                "D:/Test/frdmmcxa153_bl_driver/pwm",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/arch/arm/CMSIS/Core/Include/m-profile",
+                "D:/Test/frdmmcxa153_bl_driver/board",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/drivers/gpio",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/devices/MCX/MCXA/MCXA153",
+                "D:/Test/frdmmcxa153_bl_driver",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/drivers/lpadc",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/devices/MCX/MCXA/periph",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/drivers/aoi",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/drivers/pwm",
+                "D:/Test/frdmmcxa153_bl_driver/frdmmcxa153/frdmmcxa153",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/devices/MCX/MCXA/MCXA153/drivers"
+            ],
+            "files": [
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/drivers/inputmux/fsl_inputmux.h",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/devices/MCX/MCXA/MCXA153/MCXA153_features.h",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/devices/MCX/MCXA/MCXA153/system_MCXA153.h",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/devices/MCX/MCXA/periph/PERI_AOI.h",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/devices/MCX/MCXA/periph/PERI_CRC.h",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/drivers/lpuart/fsl_lpuart.h",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/arch/arm/CMSIS/Core/Include/cmsis_compiler.h",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/devices/MCX/MCXA/periph/PERI_FMC.h",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/drivers/port/fsl_port.h",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/devices/MCX/MCXA/periph/PERI_DMA.h",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/devices/MCX/MCXA/periph/PERI_FMUTEST.h",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/arch/arm/CMSIS/Core/Include/m-profile/cmsis_gcc_m.h",
+                "D:/Test/frdmmcxa153_bl_driver/board/peripherals.h",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/drivers/lpadc/fsl_lpadc.c",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/devices/MCX/MCXA/MCXA153/drivers/fsl_reset.h",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/devices/MCX/MCXA/periph/PERI_TRDC.h",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/devices/MCX/MCXA/periph/PERI_EIM.h",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/devices/MCX/MCXA/periph/PERI_LPUART.h",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/drivers/aoi/fsl_aoi.h",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/components/misc_utilities/fsl_syscall_stub.c",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/drivers/lpadc/fsl_lpadc.h",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/devices/MCX/MCXA/periph/PERI_CDOG.h",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/devices/MCX/MCXA/periph/PERI_PWM.h",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/devices/MCX/MCXA/periph/PERI_ADC.h",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/arch/arm/CMSIS/Core/Include/m-profile/armv8m_mpu.h",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/devices/MCX/MCXA/periph/PERI_SCG.h",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/devices/MCX/MCXA/MCXA153/drivers/fsl_inputmux_connections.h",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/devices/MCX/MCXA/periph/PERI_I3C.h",
+                "D:/Test/frdmmcxa153_bl_driver/eqdc_conf.c",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/devices/MCX/MCXA/periph/PERI_ERM.h",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/devices/MCX/MCXA/MCXA153/drivers/fsl_clock.h",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/arch/arm/CMSIS/Core/Include/tz_context.h",
+                "D:/Test/frdmmcxa153_bl_driver/frdmmcxa153/frdmmcxa153/board.c",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/components/uart/fsl_adapter_uart.h",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/devices/MCX/MCXA/periph/PERI_FREQME.h",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/arch/arm/CMSIS/Core/Include/core_cm33.h",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/devices/MCX/MCXA/periph/PERI_UTICK.h",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/devices/MCX/MCXA/MCXA153/fsl_device_registers.h",
+                "D:/Test/frdmmcxa153_bl_driver/frdmmcxa153/pwm/hardware_init.c",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/devices/MCX/MCXA/MCXA153/drivers/fsl_clock.c",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/drivers/mcx_spc/fsl_spc.c",
+                "D:/Test/frdmmcxa153_bl_driver/frdmmcxa153/frdmmcxa153/clock_config.h",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/drivers/mcx_spc/fsl_spc.h",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/components/debug_console_lite/fsl_debug_console.c",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/devices/MCX/MCXA/periph/PERI_CMC.h",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/devices/MCX/MCXA/MCXA153/system_MCXA153.c",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/devices/MCX/MCXA/MCXA153/MCXA153.h",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/arch/arm/CMSIS/Core/Include/cmsis_gcc.h",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/drivers/eqdc/fsl_eqdc.c",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/components/misc_utilities/fsl_sbrk.c",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/devices/MCX/MCXA/periph/PERI_USB.h",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/devices/MCX/MCXA/periph/PERI_VBAT.h",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/drivers/pwm/fsl_pwm.c",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/drivers/gpio/fsl_gpio.c",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/drivers/gpio/fsl_gpio.h",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/devices/MCX/MCXA/periph/PERI_DEBUGMAILBOX.h",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/devices/MCX/MCXA/periph/PERI_EQDC.h",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/devices/MCX/MCXA/periph/PERI_CTIMER.h",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/devices/MCX/MCXA/MCXA153/drivers/fsl_reset.c",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/devices/MCX/MCXA/periph/PERI_WWDT.h",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/devices/MCX/MCXA/periph/PERI_GPIO.h",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/devices/MCX/MCXA/periph/PERI_SYSCON.h",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/components/uart/fsl_adapter_lpuart.c",
+                "D:/Test/frdmmcxa153_bl_driver/frdmmcxa153/frdmmcxa153/board.h",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/drivers/aoi/fsl_aoi.c",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/drivers/eqdc/fsl_eqdc.h",
+                "D:/Test/frdmmcxa153_bl_driver/frdmmcxa153/frdmmcxa153/clock_config.c",
+                "D:/Test/frdmmcxa153_bl_driver/adc_conf.c",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/drivers/common/fsl_common_arm.h",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/devices/MCX/MCXA/periph/PERI_MRCC.h",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/devices/MCX/MCXA/periph/PERI_GLIKEY.h",
+                "D:/Test/frdmmcxa153_bl_driver/frdmmcxa153/pwm/pin_mux.h",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/drivers/common/fsl_common_arm.c",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/devices/MCX/MCXA/periph/PERI_INPUTMUX.h",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/devices/MCX/MCXA/periph/PERI_OSTIMER.h",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/devices/MCX/MCXA/MCXA153/MCXA153_COMMON.h",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/drivers/common/fsl_common.h",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/drivers/pwm/fsl_pwm.h",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/devices/MCX/MCXA/periph/PERI_LPTMR.h",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/devices/MCX/MCXA/periph/PERI_FMU.h",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/drivers/inputmux/fsl_inputmux.c",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/devices/MCX/MCXA/periph/PERI_PORT.h",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/devices/MCX/MCXA/periph/PERI_LPCMP.h",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/devices/MCX/MCXA/periph/PERI_WAKETIMER.h",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/components/str/fsl_str.h",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/drivers/common/fsl_common.c",
+                "D:/Test/frdmmcxa153_bl_driver/frdmmcxa153/pwm/pin_mux.c",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/drivers/lpuart/fsl_lpuart.c",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/devices/MCX/MCXA/periph/PERI_SPC.h",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/devices/MCX/MCXA/periph/PERI_WUU.h",
+                "D:/Test/frdmmcxa153_bl_driver/bl_driver_main.c",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/components/assert/fsl_assert.h",
+                "D:/Test/frdmmcxa153_bl_driver/frdmmcxa153/pwm/app.h",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/components/str/fsl_str.c",
+                "D:/Test/frdmmcxa153_bl_driver/board/peripherals.c",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/arch/arm/CMSIS/Core/Include/cmsis_version.h",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/components/debug_console_lite/fsl_debug_console.h",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/devices/MCX/MCXA/periph/PERI_LPI2C.h",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/components/assert/fsl_assert.c",
+                "D:/NXP/SDK/frdm_mcxa153/mcuxsdk/devices/MCX/MCXA/periph/PERI_LPSPI.h"
+            ],
+            "components": [
+                {
+                    "kconfig_id": "driver.clock"
+                },
+                {
+                    "kconfig_id": "driver.inputmux_connections"
+                },
+                {
+                    "kconfig_id": "driver.reset"
+                },
+                {
+                    "kconfig_id": "CMSIS_Include_core_cm"
+                },
+                {
+                    "kconfig_id": "device.CMSIS"
+                },
+                {
+                    "kconfig_id": "device.system"
+                },
+                {
+                    "kconfig_id": "device.startup"
+                },
+                {
+                    "kconfig_id": "driver.aoi"
+                },
+                {
+                    "kconfig_id": "driver.common"
+                },
+                {
+                    "kconfig_id": "driver.eqdc"
+                },
+                {
+                    "kconfig_id": "driver.gpio"
+                },
+                {
+                    "kconfig_id": "driver.inputmux"
+                },
+                {
+                    "kconfig_id": "driver.lpadc"
+                },
+                {
+                    "kconfig_id": "driver.lpuart"
+                },
+                {
+                    "kconfig_id": "driver.mcx_spc"
+                },
+                {
+                    "kconfig_id": "driver.port"
+                },
+                {
+                    "kconfig_id": "driver.pwm"
+                },
+                {
+                    "kconfig_id": "utility.assert_lite"
+                },
+                {
+                    "kconfig_id": "utilities.misc_utilities"
+                },
+                {
+                    "kconfig_id": "utility.str"
+                },
+                {
+                    "kconfig_id": "utility.debug_console_lite"
+                },
+                {
+                    "kconfig_id": "component.lpuart_adapter"
+                }
+            ]
+        }
+    ]
+}
