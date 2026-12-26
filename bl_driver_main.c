@@ -41,6 +41,9 @@
 
 #define ADC_TO_AMPERE       (ADC_VREF / (ADC_FULL_SCALE * CURRENT_SENSITIVITY))
 
+#define CONTROL_TS    0.00005f
+#define VOLTAGE_MAX   0.57735026919f
+
 /* Definition for default PWM frequence in hz. */
 #ifndef APP_DEFAULT_PWM_FREQUENCY
 #define APP_DEFAULT_PWM_FREQUENCY (20000UL)
@@ -53,6 +56,13 @@
 /*******************************************************************************
  * Prototypes
  ******************************************************************************/
+
+ typedef struct
+    {
+    float kp;
+    float ki_ts;
+    float integral;
+    } PI_Controller_t;
 
 /*******************************************************************************
  * Variables
@@ -117,6 +127,20 @@ static volatile uint32_t lut_index = 0U;
 
 volatile bool g_LpadcConversionCompletedFlag = false;
 volatile uint32_t g_LpadcInterruptCounter    = 0U;
+
+//Controller
+//static PI_Controller_t pi_d = {0.01f, 0.00005f, 0.0f};
+//static PI_Controller_t pi_q = {0.01f, 0.00005f, 0.0f};
+static PI_Controller_t pi_d = {0.01f, 0.00000f, 0.0f};
+static PI_Controller_t pi_q = {0.01f, 0.00000f, 0.0f};
+
+//volatile float id_ref = 0.0f;
+//volatile float iq_ref = 0.0f;
+volatile float id_ref = 4.7f;
+volatile float iq_ref = -0.97f;
+
+volatile float vd_pi = 0.0f;
+volatile float vq_pi = 0.0f;
 
 
 /*******************************************************************************
@@ -231,12 +255,19 @@ void ADC_CurrentCalibration(void)
     adc_offset_w = (adc_sum_w + ADC_CAL_SAMPLES / 2U) / ADC_CAL_SAMPLES;
     }
 
+static inline float PI_Update(PI_Controller_t *pi, float error)
+    {
+    pi->integral += pi->ki_ts * error;
+
+    return pi->kp * error + pi->integral;
+    }
+
 void FLEXPWM0_SUBMODULE0_IRQHandler(void)
     {
     static float theta = 0.0f;
 
     uint8_t pwm_0, pwm_1, pwm_2;
-        
+
     float duty_0, duty_1, duty_2;
     float offset, vmax, vmin, vu, vv, vw;
 
@@ -244,7 +275,7 @@ void FLEXPWM0_SUBMODULE0_IRQHandler(void)
 
     PWM_ClearStatusFlags(BOARD_PWM_BASEADDR, kPWM_Module_0, kPWM_CompareVal1Flag);
 
-    Encoder_Update();
+    // Encoder_Update();
 
     theta += delta_theta;
 
@@ -253,25 +284,24 @@ void FLEXPWM0_SUBMODULE0_IRQHandler(void)
     else if (theta < 0.0f)
         theta += TWO_PI;
 
-    lut_index = (uint32_t)(theta * LUT_SIZE / TWO_PI);
-    lut_index %= LUT_SIZE;
+    // LUT index
+    uint32_t index = (uint32_t)(theta * (LUT_SIZE / TWO_PI));
 
-    //GPIO_PinWrite(GPIO2, 4U, cos_lut[lut_index] >= 0.0f);
-    //GPIO_PinWrite(GPIO2, 4U, cos_lut[(lut_index + 2700U) % LUT_SIZE] >= 0.0f);
-    
-    //vu = amplitude * cosf(theta);
-    //vv = amplitude * cosf(theta - 2.0f * PI / 3.0f);
-    //vw = amplitude * cosf(theta + 2.0f * PI / 3.0f);
+    if (index >= LUT_SIZE)
+        index -= LUT_SIZE;
 
-    //vu = amplitude * cos_lut[lut_index];
-    //vv = amplitude * cos_lut[(lut_index + 2400U) % LUT_SIZE];
-    //vw = amplitude * cos_lut[(lut_index + 1200U) % LUT_SIZE];
+    lut_index = index;
+
+    uint32_t sin_index = index + 2700U;
+
+    if (sin_index >= LUT_SIZE)
+        sin_index -= LUT_SIZE;
+
+    float cos_theta = cos_lut[index];
+    float sin_theta = cos_lut[sin_index];
 
     float vd_ref = amplitude;
     float vq_ref = 0.0f;
-
-    float cos_theta = cos_lut[lut_index];
-    float sin_theta = cos_lut[(lut_index + 2700U) % LUT_SIZE];
 
     // Inverse Park
     float valpha = vd_ref * cos_theta - vq_ref * sin_theta;
@@ -279,26 +309,29 @@ void FLEXPWM0_SUBMODULE0_IRQHandler(void)
     float vbeta  = vd_ref * sin_theta + vq_ref * cos_theta;
 
     // Inverse Clarke
+    float a = -0.5f * valpha;
+    float b = SQRT3_2 * vbeta;
+
     vu = valpha;
-    vv = -0.5f * valpha + SQRT3_2 * vbeta;
-    vw = -0.5f * valpha - SQRT3_2 * vbeta;
+    vv = a + b;
+    vw = a - b;
 
-    /*
-    float voltage_alpha = vu;
-    float voltage_beta = (vv - vw) * INV_SQRT3;
+    // Maximum and minimum
+    vmax = vu;
+    vmin = vu;
 
-    voltage_d = voltage_alpha * cos_theta + voltage_beta * sin_theta;
-    voltage_q = -voltage_alpha * sin_theta + voltage_beta * cos_theta;
-    */
-   
-    vmax = fmaxf(vu, fmaxf(vv, vw));
-    vmin = fminf(vu, fminf(vv, vw));
+    if (vv > vmax) vmax = vv;
+    if (vw > vmax) vmax = vw;
 
-    offset = -(vmax + vmin) / 2.0f;
+    if (vv < vmin) vmin = vv;
+    if (vw < vmin) vmin = vw;
+
+    // SVPWM
+    offset = -0.5f * (vmax + vmin);
 
     duty_0 = 0.5f + (vu + offset);
     duty_1 = 0.5f + (vv + offset);
-    duty_2 = 0.5f + (vw + offset);  
+    duty_2 = 0.5f + (vw + offset);
 
     pwm_0 = (uint8_t)(duty_0 * 100.0f + 0.5f);
     pwm_1 = (uint8_t)(duty_1 * 100.0f + 0.5f);
@@ -308,9 +341,8 @@ void FLEXPWM0_SUBMODULE0_IRQHandler(void)
     PWM_UpdatePwmDutycycle(BOARD_PWM_BASEADDR, kPWM_Module_1, kPWM_PwmA, kPWM_SignedCenterAligned, pwm_1);
     PWM_UpdatePwmDutycycle(BOARD_PWM_BASEADDR, kPWM_Module_2, kPWM_PwmA, kPWM_SignedCenterAligned, pwm_2);
 
-    /* Set the load okay bit for all submodules to load registers from their buffer */
     PWM_SetPwmLdok(BOARD_PWM_BASEADDR, kPWM_Control_Module_0 | kPWM_Control_Module_1 | kPWM_Control_Module_2, true);
-    
+
     GPIO_PinWrite(GPIO2, 4U, 0U);
 
     SDK_ISR_EXIT_BARRIER;
@@ -318,18 +350,19 @@ void FLEXPWM0_SUBMODULE0_IRQHandler(void)
 
 void ADC0_IRQHandler(void)
     {
+    GPIO_PinWrite(GPIO2, 0U, 1U);
+
     uint32_t index = lut_index;
 
     lpadc_conv_result_t result;
-
     uint16_t adc_values[4];
-
-    GPIO_PinWrite(GPIO2, 0U, 1U);
 
     for (uint8_t i = 0; i < 4U; i++)
         {
         if (!LPADC_GetConvResult(ADC0, &result))
             {
+            GPIO_PinWrite(GPIO2, 0U, 0U);
+            SDK_ISR_EXIT_BARRIER;
             return;
             }
 
@@ -341,55 +374,89 @@ void ADC0_IRQHandler(void)
     adc_w  = adc_values[2];
     adc_dc = adc_values[3];
 
+    // Offset calibration
     if (adc_cal_active)
         {
-        adc_sum_u += adc_u;
-        adc_sum_v += adc_v;
-        adc_sum_w += adc_w;
+        adc_sum_u += adc_values[0];
+        adc_sum_v += adc_values[1];
+        adc_sum_w += adc_values[2];
 
         adc_cal_count++;
 
         if (adc_cal_count >= ADC_CAL_SAMPLES)
-            {
             adc_cal_active = false;
-            }
+
+        GPIO_PinWrite(GPIO2, 0U, 0U);
+        SDK_ISR_EXIT_BARRIER;
+        return;
         }
 
-    current_raw_u = (int32_t)adc_u - adc_offset_u;
-    current_raw_v = (int32_t)adc_v - adc_offset_v;
-    current_raw_w = (int32_t)adc_w - adc_offset_w;
+    // Offset compensation
+    int32_t raw_u = (int32_t)adc_values[0] - adc_offset_u;
 
-    current_u = (float)current_raw_u * ADC_TO_AMPERE;
-    current_v = (float)current_raw_v * ADC_TO_AMPERE;
-    current_w = (float)current_raw_w * ADC_TO_AMPERE;
+    int32_t raw_v = (int32_t)adc_values[1] - adc_offset_v;
 
-    current_sum = current_u + current_v + current_w;
+    int32_t raw_w = (int32_t)adc_values[2] - adc_offset_w;
 
-    current_alpha = current_u;
-    current_beta  = (current_v - current_w) * INV_SQRT3;
+    // Clarke
+    float ialpha = (float)raw_u * ADC_TO_AMPERE;
+
+    float ibeta = (float)(raw_v - raw_w) * (ADC_TO_AMPERE * INV_SQRT3);
+
+    // Publish results
+    current_alpha = ialpha;
+    current_beta  = ibeta;
+
+    // LUT
+    uint32_t sin_index = index + 2700U;
+
+    if (sin_index >= LUT_SIZE)
+        sin_index -= LUT_SIZE;
 
     float cos_theta = cos_lut[index];
-    float sin_theta = cos_lut[(index + 2700U) % LUT_SIZE];
+    float sin_theta = cos_lut[sin_index];
 
-    current_d = current_alpha * cos_theta + current_beta * sin_theta;
-    current_q = -current_alpha * sin_theta + current_beta * cos_theta;
+    // Park
+    float id =  ialpha * cos_theta + ibeta  * sin_theta;
+    float iq = -ialpha * sin_theta + ibeta  * cos_theta;
 
-    static float sum_d = 0.0f;
-    static float sum_q = 0.0f;
-    static uint32_t count = 0U;
+    // Publish results
+    current_d = id;
+    current_q = iq;
 
-    sum_d += current_d;
-    sum_q += current_q;
+    // Current errors
 
-    if (++count >= 1000U)
+    float error_d = id_ref - id;
+    float error_q = iq_ref - iq;
+
+    // PI controllers
+    float vd = PI_Update(&pi_d, error_d);
+    float vq = PI_Update(&pi_q, error_q);
+
+    /*
+    // Voltage vector limitation
+    float v_squared = vd * vd + vq * vq;
+
+    if (v_squared > VOLTAGE_MAX * VOLTAGE_MAX)
         {
-        current_d_avg = sum_d * 0.001f;
-        current_q_avg = sum_q * 0.001f;
+        float scale = VOLTAGE_MAX / sqrtf(v_squared);
 
-        sum_d = 0.0f;
-        sum_q = 0.0f;
-        count = 0U;
+        float vd_sat = vd * scale;
+        float vq_sat = vq * scale;
+
+        // Anti-windup: integral tracking
+
+        pi_d.integral += vd_sat - vd;
+        pi_q.integral += vq_sat - vq;
+
+        vd = vd_sat;
+        vq = vq_sat;
         }
+        */
+
+    // Publish PI outputs
+    vd_pi = vd;
+    vq_pi = vq;
 
     g_LpadcInterruptCounter++;
     g_LpadcConversionCompletedFlag = true;
