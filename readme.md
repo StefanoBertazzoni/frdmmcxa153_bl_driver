@@ -56,7 +56,11 @@ The log below shows example output of the PWM driver demo in the oscilloscope :
  - ADC PWM0_A0 output signal J3-15(PIO3_6).
  - ADC PWM0_B0 output signal J3-13(PIO3_7).
  - ADC PWM0_A1 output signal J3-11(PIO3_8).
+ - ADC PWM0_B1 output signal J3-9(PIO3_9).
  - ADC PWM0_A2 output signal J3-7(PIO3_10).
+ - ADC PWM0_B2 output signal J3-5(PIO3_11).
+
+
 * Connet J3-8(LDO_3V3) to following pins to set PWM output in fault state
  - TRIG_IN0 input signal J1-8(PIO3_0).
  - TRIG_IN1 input signal J1-16(PIO3_1).

@@ -33,11 +33,12 @@ extern "C" {
 void BOARD_InitBootPins(void);
 
 #define PCR_DSE_dse0 0x00u          /*!<@brief Drive Strength Enable: Low */
+#define PCR_DSE_dse1 0x01u          /*!<@brief Drive Strength Enable: High */
 #define PCR_IBE_ibe0 0x00u          /*!<@brief Input Buffer Enable: Disables */
 #define PCR_IBE_ibe1 0x01u          /*!<@brief Input Buffer Enable: Enables */
 #define PCR_INV_inv0 0x00u          /*!<@brief Invert Input: Does not invert */
 #define PCR_ODE_ode0 0x00u          /*!<@brief Open Drain Enable: Disables */
-#define PCR_PE_pe0 0x00u            /*!<@brief Pull Enable: Disables */
+#define PCR_PE_pe1 0x01u            /*!<@brief Pull Enable: Enables */
 #define PCR_PFE_pfe0 0x00u          /*!<@brief Passive Filter Enable: Disables */
 #define PCR_PS_ps0 0x00u            /*!<@brief Pull Select: Enables internal pulldown resistor */
 #define PCR_SRE_sre0 0x00u          /*!<@brief Slew Rate Enable: Fast */

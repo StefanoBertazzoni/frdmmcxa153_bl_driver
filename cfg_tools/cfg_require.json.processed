@@ -1,18 +1,12 @@
 {
   "projects": [{
     "core": "cm33_core0",
-    "addComponents": [{
-      "kconfig_id": "driver.aoi",
-      "manifest_id": "platform.drivers.aoi"
-    }],
+    "addComponents": [],
     "device_package": "MCXA153VLH",
-    "addIncludes": ["d:/Test/frdmmcxa153_bl_driver/board"],
+    "addIncludes": [],
     "projectBoardFolder": "D:/Test/frdmmcxa153_bl_driver",
     "source_generated_cmake_file_path": "D:/Test/frdmmcxa153_bl_driver/frdmmcxa153/cfg_tools_generated.cmake",
-    "addFiles": [
-      "d:/Test/frdmmcxa153_bl_driver/board/peripherals.c",
-      "d:/Test/frdmmcxa153_bl_driver/board/peripherals.h"
-    ],
+    "addFiles": [],
     "name": "frdmmcxa153_bl_driver",
     "removeFiles": [],
     "projectRootPath": "D:/Test/frdmmcxa153_bl_driver",

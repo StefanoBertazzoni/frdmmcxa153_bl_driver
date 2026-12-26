@@ -50,21 +50,19 @@ BOARD_InitPins:
     drive_strength: low, pull_select: up, pull_enable: enable, input_buffer: enable, invert_input: normal}
   - {pin_num: '52', peripheral: LPUART0, signal: TX, pin_signal: P0_3/TDI/LPUART0_TXD/LPSPI0_SDO/CT0_MAT1/UTICK_CAP1/CMP0_OUT/CMP1_IN1, slew_rate: fast, open_drain: disable,
     drive_strength: low, pull_select: up, pull_enable: enable, input_buffer: enable, invert_input: normal}
-  - {pin_num: '44', peripheral: FlexPWM0, signal: 'A, 0', pin_signal: P3_6/CLKOUT/LPSPI1_PCS3/PWM0_A0/FREQME_CLK_OUT1, slew_rate: fast, open_drain: disable, drive_strength: low,
-    pull_select: down, pull_enable: disable, input_buffer: enable, invert_input: normal}
-  - {pin_num: '43', peripheral: FlexPWM0, signal: 'B, 0', pin_signal: P3_7/TRIG_IN2/LPSPI1_PCS2/PWM0_B0, slew_rate: fast, open_drain: disable, drive_strength: low,
+  - {pin_num: '43', peripheral: FlexPWM0, signal: 'B, 0', pin_signal: P3_7/TRIG_IN2/LPSPI1_PCS2/PWM0_B0, slew_rate: fast, open_drain: disable, drive_strength: high,
     pull_select: down, pull_enable: disable, input_buffer: enable, invert_input: normal}
   - {pin_num: '42', peripheral: FlexPWM0, signal: 'A, 1', pin_signal: P3_8/WUU0_IN23/TRIG_IN3/LPSPI1_SDO/LPUART1_RXD/CT_INP4/PWM0_A1/CLKOUT, slew_rate: fast, open_drain: disable,
-    drive_strength: low, pull_select: down, pull_enable: disable, input_buffer: enable, invert_input: normal}
+    drive_strength: high, pull_select: down, pull_enable: disable, input_buffer: enable, invert_input: normal}
   - {pin_num: '46', peripheral: INPUTMUX0, signal: 'TRIG_IN, 0', pin_signal: P3_0/WUU0_IN22/TRIG_IN0/CT_INP16/PWM0_A0, slew_rate: fast, open_drain: disable, drive_strength: low,
-    pull_select: down, pull_enable: disable, passive_filter: disable, input_buffer: enable, invert_input: normal}
+    pull_select: down, pull_enable: enable, passive_filter: disable, input_buffer: enable, invert_input: normal}
   - {pin_num: '45', peripheral: INPUTMUX0, signal: 'TRIG_IN, 1', pin_signal: P3_1/TRIG_IN1/CT_INP17/PWM0_B0/FREQME_CLK_OUT0, slew_rate: fast, open_drain: disable,
-    drive_strength: low, pull_select: down, pull_enable: disable, passive_filter: disable, input_buffer: enable, invert_input: normal}
+    drive_strength: low, pull_select: down, pull_enable: enable, passive_filter: disable, input_buffer: enable, invert_input: normal}
   - {pin_num: '64', peripheral: INPUTMUX0, signal: 'TRIG_IN, 2', pin_signal: P1_6/TRIG_IN2/LPSPI0_PCS1/LPUART2_RTS_B/CT_INP6/ADC0_A22, slew_rate: fast, open_drain: disable,
-    drive_strength: low, pull_select: down, pull_enable: disable, input_buffer: enable, invert_input: normal}
-  - {pin_num: '40', peripheral: FlexPWM0, signal: 'A, 2', pin_signal: P3_10/TRIG_IN5/LPSPI1_SCK/LPUART1_RTS_B/CT1_MAT0/PWM0_A2}
-  - {pin_num: '41', peripheral: FlexPWM0, signal: 'B, 1', pin_signal: P3_9/TRIG_IN4/LPSPI1_SDI/LPUART1_TXD/CT_INP5/PWM0_B1}
-  - {pin_num: '39', peripheral: FlexPWM0, signal: 'B, 2', pin_signal: P3_11/WUU0_IN24/TRIG_IN6/LPSPI1_PCS0/LPUART1_CTS_B/CT1_MAT1/PWM0_B2}
+    drive_strength: low, pull_select: down, pull_enable: enable, input_buffer: enable, invert_input: normal}
+  - {pin_num: '40', peripheral: FlexPWM0, signal: 'A, 2', pin_signal: P3_10/TRIG_IN5/LPSPI1_SCK/LPUART1_RTS_B/CT1_MAT0/PWM0_A2, drive_strength: high}
+  - {pin_num: '41', peripheral: FlexPWM0, signal: 'B, 1', pin_signal: P3_9/TRIG_IN4/LPSPI1_SDI/LPUART1_TXD/CT_INP5/PWM0_B1, drive_strength: high}
+  - {pin_num: '39', peripheral: FlexPWM0, signal: 'B, 2', pin_signal: P3_11/WUU0_IN24/TRIG_IN6/LPSPI1_PCS0/LPUART1_CTS_B/CT1_MAT1/PWM0_B2, drive_strength: high}
   - {pin_num: '18', peripheral: GPIO2, signal: 'GPIO, 4', pin_signal: P2_4/CT_INP14/CT1_MAT0}
   - {pin_num: '21', peripheral: INPUTMUX0, signal: 'TRIG_IN, 5', pin_signal: P2_7/TRIG_IN5/CT_INP19/CT1_MAT3/VREFI/ADC0_A7}
   - {pin_num: '6', peripheral: ADC0, signal: 'A, 10', pin_signal: P1_12/WUU0_IN12/LPUART2_RXD/CT2_MAT2/ADC0_A10}
@@ -77,6 +75,7 @@ BOARD_InitPins:
   - {peripheral: AOI0, signal: 'IN, 0', pin_signal: PWM0_SM0_OUT_TRIG0}
   - {peripheral: INPUTMUX0, signal: 'TRIG_OUT_SEL, 2', pin_signal: AOI0_OUT0}
   - {pin_num: '5', peripheral: AOI0, signal: 'OUT, 0', pin_signal: P1_11/WUU0_IN11/TRIG_OUT2/LPUART1_CTS_B/LPI2C0_SCLS/CT2_MAT1/I3C0_PUR/ADC0_A9}
+  - {pin_num: '44', peripheral: FlexPWM0, signal: 'A, 0', pin_signal: P3_6/CLKOUT/LPSPI1_PCS3/PWM0_A0/FREQME_CLK_OUT1, drive_strength: high}
  * BE CAREFUL MODIFYING THIS COMMENT - IT IS YAML SETTINGS FOR TOOLS ***********
  */
 /* clang-format on */
@@ -216,8 +215,8 @@ void BOARD_InitPins(void)
                       /* Input Buffer Enable: Disables. */
                       | PORT_PCR_IBE(PCR_IBE_ibe0));
 
-    const port_pin_config_t port1_6_pin64_config = {/* Internal pull-up/down resistor is disabled */
-                                                    .pullSelect = kPORT_PullDisable,
+    const port_pin_config_t port1_6_pin64_config = {/* Internal pull-down resistor is enabled */
+                                                    .pullSelect = kPORT_PullDown,
                                                     /* Low internal pull resistor value is selected. */
                                                     .pullValueSelect = kPORT_LowPullResistor,
                                                     /* Fast slew rate is configured */
@@ -282,8 +281,8 @@ void BOARD_InitPins(void)
          /* Pull Select: Enables internal pulldown resistor. */
          | PORT_PCR_PS(PCR_PS_ps0)
 
-         /* Pull Enable: Disables. */
-         | PORT_PCR_PE(PCR_PE_pe0)
+         /* Pull Enable: Enables. */
+         | PORT_PCR_PE(PCR_PE_pe1)
 
          /* Slew Rate Enable: Fast. */
          | PORT_PCR_SRE(PCR_SRE_sre0)
@@ -314,8 +313,8 @@ void BOARD_InitPins(void)
          /* Pull Select: Enables internal pulldown resistor. */
          | PORT_PCR_PS(PCR_PS_ps0)
 
-         /* Pull Enable: Disables. */
-         | PORT_PCR_PE(PCR_PE_pe0)
+         /* Pull Enable: Enables. */
+         | PORT_PCR_PE(PCR_PE_pe1)
 
          /* Slew Rate Enable: Fast. */
          | PORT_PCR_SRE(PCR_SRE_sre0)
@@ -340,7 +339,10 @@ void BOARD_InitPins(void)
 
     PORT3->PCR[10] = ((PORT3->PCR[10] &
                        /* Mask bits to zero which are setting */
-                       (~(PORT_PCR_IBE_MASK)))
+                       (~(PORT_PCR_DSE_MASK | PORT_PCR_IBE_MASK)))
+
+                      /* Drive Strength Enable: High. */
+                      | PORT_PCR_DSE(PCR_DSE_dse1)
 
                       /* Input Buffer Enable: Enables. */
                       | PORT_PCR_IBE(PCR_IBE_ibe1));
@@ -350,7 +352,10 @@ void BOARD_InitPins(void)
 
     PORT3->PCR[11] = ((PORT3->PCR[11] &
                        /* Mask bits to zero which are setting */
-                       (~(PORT_PCR_IBE_MASK)))
+                       (~(PORT_PCR_DSE_MASK | PORT_PCR_IBE_MASK)))
+
+                      /* Drive Strength Enable: High. */
+                      | PORT_PCR_DSE(PCR_DSE_dse1)
 
                       /* Input Buffer Enable: Enables. */
                       | PORT_PCR_IBE(PCR_IBE_ibe1));
@@ -375,30 +380,18 @@ void BOARD_InitPins(void)
                       /* Input Buffer Enable: Enables. */
                       | PORT_PCR_IBE(PCR_IBE_ibe1));
 
-    const port_pin_config_t port3_6_pin44_config = {/* Internal pull-up/down resistor is disabled */
-                                                    .pullSelect = kPORT_PullDisable,
-                                                    /* Low internal pull resistor value is selected. */
-                                                    .pullValueSelect = kPORT_LowPullResistor,
-                                                    /* Fast slew rate is configured */
-                                                    .slewRate = kPORT_FastSlewRate,
-                                                    /* Passive input filter is disabled */
-                                                    .passiveFilterEnable = kPORT_PassiveFilterDisable,
-                                                    /* Open drain output is disabled */
-                                                    .openDrainEnable = kPORT_OpenDrainDisable,
-                                                    /* Low drive strength is configured */
-                                                    .driveStrength = kPORT_LowDriveStrength,
-                                                    /* Normal drive strength is configured */
-                                                    .driveStrength1 = kPORT_NormalDriveStrength,
-                                                    /* Pin is configured as PWM0_A0 */
-                                                    .mux = kPORT_MuxAlt5,
-                                                    /* Digital input enabled */
-                                                    .inputBuffer = kPORT_InputBufferEnable,
-                                                    /* Digital input is not inverted */
-                                                    .invertInput = kPORT_InputNormal,
-                                                    /* Pin Control Register fields [15:0] are not locked */
-                                                    .lockRegister = kPORT_UnlockRegister};
     /* PORT3_6 (pin 44) is configured as PWM0_A0 */
-    PORT_SetPinConfig(PORT3, 6U, &port3_6_pin44_config);
+    PORT_SetPinMux(PORT3, 6U, kPORT_MuxAlt5);
+
+    PORT3->PCR[6] = ((PORT3->PCR[6] &
+                      /* Mask bits to zero which are setting */
+                      (~(PORT_PCR_DSE_MASK | PORT_PCR_IBE_MASK)))
+
+                     /* Drive Strength Enable: High. */
+                     | PORT_PCR_DSE(PCR_DSE_dse1)
+
+                     /* Input Buffer Enable: Enables. */
+                     | PORT_PCR_IBE(PCR_IBE_ibe1));
 
     const port_pin_config_t port3_7_pin43_config = {/* Internal pull-up/down resistor is disabled */
                                                     .pullSelect = kPORT_PullDisable,
@@ -410,8 +403,8 @@ void BOARD_InitPins(void)
                                                     .passiveFilterEnable = kPORT_PassiveFilterDisable,
                                                     /* Open drain output is disabled */
                                                     .openDrainEnable = kPORT_OpenDrainDisable,
-                                                    /* Low drive strength is configured */
-                                                    .driveStrength = kPORT_LowDriveStrength,
+                                                    /* High drive strength is configured */
+                                                    .driveStrength = kPORT_HighDriveStrength,
                                                     /* Normal drive strength is configured */
                                                     .driveStrength1 = kPORT_NormalDriveStrength,
                                                     /* Pin is configured as PWM0_B0 */
@@ -435,8 +428,8 @@ void BOARD_InitPins(void)
                                                     .passiveFilterEnable = kPORT_PassiveFilterDisable,
                                                     /* Open drain output is disabled */
                                                     .openDrainEnable = kPORT_OpenDrainDisable,
-                                                    /* Low drive strength is configured */
-                                                    .driveStrength = kPORT_LowDriveStrength,
+                                                    /* High drive strength is configured */
+                                                    .driveStrength = kPORT_HighDriveStrength,
                                                     /* Normal drive strength is configured */
                                                     .driveStrength1 = kPORT_NormalDriveStrength,
                                                     /* Pin is configured as PWM0_A1 */
@@ -455,7 +448,10 @@ void BOARD_InitPins(void)
 
     PORT3->PCR[9] = ((PORT3->PCR[9] &
                       /* Mask bits to zero which are setting */
-                      (~(PORT_PCR_IBE_MASK)))
+                      (~(PORT_PCR_DSE_MASK | PORT_PCR_IBE_MASK)))
+
+                     /* Drive Strength Enable: High. */
+                     | PORT_PCR_DSE(PCR_DSE_dse1)
 
                      /* Input Buffer Enable: Enables. */
                      | PORT_PCR_IBE(PCR_IBE_ibe1));
