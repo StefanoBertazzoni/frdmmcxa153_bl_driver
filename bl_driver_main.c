@@ -29,6 +29,7 @@
 #define TWO_PI_3  2.094395102f
 
 #define LUT_SIZE 3600U
+#define INV_SQRT3_Q15 18919
 
 #define ADC_CAL_SAMPLES 1024U
 
@@ -78,12 +79,19 @@ volatile float motor_rpm = 0.0f;
 static bool speed_valid = false;
 static int8_t old_direction = 0;
 
-static volatile float amplitude;
-static volatile float delta_theta;
+static volatile int32_t amplitude_q15;
+static volatile uint32_t phase_step;
 
 static float amplitude_max, amplitude_normalized;
-static float f_e, f_pwm;
-static float cos_lut[LUT_SIZE];
+static float f_pwm;
+
+#include "cos_lut.h"
+
+volatile int32_t current_alpha_raw = 0;
+volatile int32_t current_beta_raw = 0;
+volatile int32_t current_d_raw = 0;
+volatile int32_t current_q_raw = 0;
+static volatile bool adc_cal_valid = false;
 
 
 static volatile bool adc_cal_active = false;
@@ -131,8 +139,8 @@ volatile uint32_t g_LpadcInterruptCounter    = 0U;
 //Controller
 //static PI_Controller_t pi_d = {0.01f, 0.00005f, 0.0f};
 //static PI_Controller_t pi_q = {0.01f, 0.00005f, 0.0f};
-static PI_Controller_t pi_d = {0.01f, 0.00000f, 0.0f};
-static PI_Controller_t pi_q = {0.01f, 0.00000f, 0.0f};
+//static PI_Controller_t pi_d = {0.01f, 0.00000f, 0.0f};
+//static PI_Controller_t pi_q = {0.01f, 0.00000f, 0.0f};
 
 //volatile float id_ref = 0.0f;
 //volatile float iq_ref = 0.0f;
@@ -175,16 +183,13 @@ static void PWM_DRV_Init3PhPwm(void)
     pwmSignal[1].pwmchannelenable = true;
 
     /*********** PWMA_SM0 - phase A, configuration, setup 2 channel as an example ************/
-    PWM_SetupPwm(BOARD_PWM_BASEADDR, kPWM_Module_0, pwmSignal, 2, kPWM_SignedCenterAligned, pwmFrequencyInHz,
-                 pwmSourceClockInHz);
+    PWM_SetupPwm(BOARD_PWM_BASEADDR, kPWM_Module_0, pwmSignal, 2, kPWM_SignedCenterAligned, pwmFrequencyInHz, pwmSourceClockInHz);
 
     /*********** PWMA_SM1 - phase B configuration, setup PWM 2 channel */
-    PWM_SetupPwm(BOARD_PWM_BASEADDR, kPWM_Module_1, pwmSignal, 2, kPWM_SignedCenterAligned, pwmFrequencyInHz,
-                 pwmSourceClockInHz / (1 << DEMO_PWM_CLOCK_DEVIDER));
+    PWM_SetupPwm(BOARD_PWM_BASEADDR, kPWM_Module_1, pwmSignal, 2, kPWM_SignedCenterAligned, pwmFrequencyInHz, pwmSourceClockInHz / (1 << DEMO_PWM_CLOCK_DEVIDER));
 
     /*********** PWMA_SM2 - phase C configuration, setup PWM 2 channel */
-    PWM_SetupPwm(BOARD_PWM_BASEADDR, kPWM_Module_2, pwmSignal, 2, kPWM_SignedCenterAligned, pwmFrequencyInHz,
-                 pwmSourceClockInHz / (1 << DEMO_PWM_CLOCK_DEVIDER));
+    PWM_SetupPwm(BOARD_PWM_BASEADDR, kPWM_Module_2, pwmSignal, 2, kPWM_SignedCenterAligned, pwmFrequencyInHz, pwmSourceClockInHz / (1 << DEMO_PWM_CLOCK_DEVIDER));
 
     PWM_OutputTriggerEnable(BOARD_PWM_BASEADDR, kPWM_Module_0, kPWM_ValueRegister_0, true);
     }
@@ -225,8 +230,7 @@ void Encoder_Update(void)
         }
 
     // Verifica validità della misura temporale
-    if ((mPeriod != 0U) &&
-        (mPeriod != EQDC_C_TIMEOUT))
+    if ((mPeriod != 0U) && (mPeriod != EQDC_C_TIMEOUT))
         {
         motor_rpm = EQCD_C_GetRpmFactor() * mCurPosDifference / mPeriod;
         }
@@ -234,6 +238,7 @@ void Encoder_Update(void)
 
 void ADC_CurrentCalibration(void)
     {
+    adc_cal_valid = false;
     adc_cal_active = false;
 
     adc_sum_u = 0;
@@ -253,6 +258,7 @@ void ADC_CurrentCalibration(void)
     adc_offset_v = (adc_sum_v + ADC_CAL_SAMPLES / 2U) / ADC_CAL_SAMPLES;
 
     adc_offset_w = (adc_sum_w + ADC_CAL_SAMPLES / 2U) / ADC_CAL_SAMPLES;
+    adc_cal_valid = true;
     }
 
 static inline float PI_Update(PI_Controller_t *pi, float error)
@@ -264,12 +270,12 @@ static inline float PI_Update(PI_Controller_t *pi, float error)
 
 void FLEXPWM0_SUBMODULE0_IRQHandler(void)
     {
-    static float theta = 0.0f;
+    static uint32_t phase = 0U;
 
     uint8_t pwm_0, pwm_1, pwm_2;
 
-    float duty_0, duty_1, duty_2;
-    float offset, vmax, vmin, vu, vv, vw;
+    int32_t duty_0, duty_1, duty_2;
+    int32_t offset, vmax, vmin, vu, vv, vw;
 
     GPIO_PinWrite(GPIO2, 4U, 1U);
 
@@ -277,18 +283,9 @@ void FLEXPWM0_SUBMODULE0_IRQHandler(void)
 
     // Encoder_Update();
 
-    theta += delta_theta;
-
-    if (theta >= TWO_PI)
-        theta -= TWO_PI;
-    else if (theta < 0.0f)
-        theta += TWO_PI;
-
-    // LUT index
-    uint32_t index = (uint32_t)(theta * (LUT_SIZE / TWO_PI));
-
-    if (index >= LUT_SIZE)
-        index -= LUT_SIZE;
+    // Unsigned phase accumulator: one revolution = 2^32
+    phase += phase_step;
+    uint32_t index = (uint32_t)(((uint64_t)phase * LUT_SIZE) >> 32);
 
     lut_index = index;
 
@@ -297,20 +294,19 @@ void FLEXPWM0_SUBMODULE0_IRQHandler(void)
     if (sin_index >= LUT_SIZE)
         sin_index -= LUT_SIZE;
 
-    float cos_theta = cos_lut[index];
-    float sin_theta = cos_lut[sin_index];
+    int32_t cos_theta = cos_lut_q15[index];
+    int32_t sin_theta = cos_lut_q15[sin_index];
 
-    float vd_ref = amplitude;
-    float vq_ref = 0.0f;
+    int32_t vd_ref = amplitude_q15;
+    int32_t vq_ref = 0;
 
-    // Inverse Park
-    float valpha = vd_ref * cos_theta - vq_ref * sin_theta;
+    // Inverse Park (Q15)
+    int32_t valpha = (vd_ref * cos_theta - vq_ref * sin_theta) >> 15;
+    int32_t vbeta = (vd_ref * sin_theta + vq_ref * cos_theta) >> 15;
 
-    float vbeta  = vd_ref * sin_theta + vq_ref * cos_theta;
-
-    // Inverse Clarke
-    float a = -0.5f * valpha;
-    float b = SQRT3_2 * vbeta;
+    // Inverse Clarke (Q15)
+    int32_t a = -(valpha >> 1);
+    int32_t b = (28378 * vbeta) >> 15;
 
     vu = valpha;
     vv = a + b;
@@ -327,15 +323,22 @@ void FLEXPWM0_SUBMODULE0_IRQHandler(void)
     if (vw < vmin) vmin = vw;
 
     // SVPWM
-    offset = -0.5f * (vmax + vmin);
+    offset = -((vmax + vmin) >> 1);
 
-    duty_0 = 0.5f + (vu + offset);
-    duty_1 = 0.5f + (vv + offset);
-    duty_2 = 0.5f + (vw + offset);
+    duty_0 = 16384 + vu + offset;
+    duty_1 = 16384 + vv + offset;
+    duty_2 = 16384 + vw + offset;
 
-    pwm_0 = (uint8_t)(duty_0 * 100.0f + 0.5f);
-    pwm_1 = (uint8_t)(duty_1 * 100.0f + 0.5f);
-    pwm_2 = (uint8_t)(duty_2 * 100.0f + 0.5f);
+    if (duty_0 < 0) duty_0 = 0;
+    if (duty_1 < 0) duty_1 = 0;
+    if (duty_2 < 0) duty_2 = 0;
+    if (duty_0 > 32768) duty_0 = 32768;
+    if (duty_1 > 32768) duty_1 = 32768;
+    if (duty_2 > 32768) duty_2 = 32768;
+
+    pwm_0 = (uint8_t)((duty_0 * 100 + 16384) >> 15);
+    pwm_1 = (uint8_t)((duty_1 * 100 + 16384) >> 15);
+    pwm_2 = (uint8_t)((duty_2 * 100 + 16384) >> 15);
 
     PWM_UpdatePwmDutycycle(BOARD_PWM_BASEADDR, kPWM_Module_0, kPWM_PwmA, kPWM_SignedCenterAligned, pwm_0);
     PWM_UpdatePwmDutycycle(BOARD_PWM_BASEADDR, kPWM_Module_1, kPWM_PwmA, kPWM_SignedCenterAligned, pwm_1);
@@ -391,6 +394,13 @@ void ADC0_IRQHandler(void)
         return;
         }
 
+    if (!adc_cal_valid)
+        {
+        GPIO_PinWrite(GPIO2, 0U, 0U);
+        SDK_ISR_EXIT_BARRIER;
+        return;
+        }
+
     // Offset compensation
     int32_t raw_u = (int32_t)adc_values[0] - adc_offset_u;
 
@@ -398,65 +408,29 @@ void ADC0_IRQHandler(void)
 
     int32_t raw_w = (int32_t)adc_values[2] - adc_offset_w;
 
-    // Clarke
-    float ialpha = (float)raw_u * ADC_TO_AMPERE;
-
-    float ibeta = (float)(raw_v - raw_w) * (ADC_TO_AMPERE * INV_SQRT3);
-
-    // Publish results
-    current_alpha = ialpha;
-    current_beta  = ibeta;
+    // Clarke: ADC counts, Q15 coefficients
+    int32_t ialpha = raw_u;
+    int32_t ibeta = (int32_t)(((int64_t)(raw_v - raw_w) * INV_SQRT3_Q15) >> 15);
 
     // LUT
     uint32_t sin_index = index + 2700U;
-
     if (sin_index >= LUT_SIZE)
         sin_index -= LUT_SIZE;
 
-    float cos_theta = cos_lut[index];
-    float sin_theta = cos_lut[sin_index];
+    int32_t cos_theta = cos_lut_q15[index];
+    int32_t sin_theta = cos_lut_q15[sin_index];
 
-    // Park
-    float id =  ialpha * cos_theta + ibeta  * sin_theta;
-    float iq = -ialpha * sin_theta + ibeta  * cos_theta;
+    // Park: 64-bit intermediate products
+    int32_t id = (int32_t)(((int64_t)ialpha * cos_theta + (int64_t)ibeta * sin_theta) >> 15);
+    int32_t iq = (int32_t)((-(int64_t)ialpha * sin_theta + (int64_t)ibeta * cos_theta) >> 15);
 
-    // Publish results
-    current_d = id;
-    current_q = iq;
+    // Publish results in ADC counts
+    current_alpha_raw = ialpha;
+    current_beta_raw = ibeta;
+    current_d_raw = id;
+    current_q_raw = iq;
 
-    // Current errors
 
-    float error_d = id_ref - id;
-    float error_q = iq_ref - iq;
-
-    // PI controllers
-    float vd = PI_Update(&pi_d, error_d);
-    float vq = PI_Update(&pi_q, error_q);
-
-    /*
-    // Voltage vector limitation
-    float v_squared = vd * vd + vq * vq;
-
-    if (v_squared > VOLTAGE_MAX * VOLTAGE_MAX)
-        {
-        float scale = VOLTAGE_MAX / sqrtf(v_squared);
-
-        float vd_sat = vd * scale;
-        float vq_sat = vq * scale;
-
-        // Anti-windup: integral tracking
-
-        pi_d.integral += vd_sat - vd;
-        pi_q.integral += vq_sat - vq;
-
-        vd = vd_sat;
-        vq = vq_sat;
-        }
-        */
-
-    // Publish PI outputs
-    vd_pi = vd;
-    vq_pi = vq;
 
     g_LpadcInterruptCounter++;
     g_LpadcConversionCompletedFlag = true;
@@ -574,12 +548,9 @@ int main(void)
 #endif
 
     /* Set PWM fault disable mapping for submodule 0/1/2 */
-    PWM_SetupFaultDisableMap(BOARD_PWM_BASEADDR, kPWM_Module_0, kPWM_PwmA, kPWM_faultchannel_0,
-                             DEMO_PWM_DISABLE_MAP_OP(kPWM_FaultDisable_0 | kPWM_FaultDisable_1 | kPWM_FaultDisable_2 | kPWM_FaultDisable_3));
-    PWM_SetupFaultDisableMap(BOARD_PWM_BASEADDR, kPWM_Module_1, kPWM_PwmA, kPWM_faultchannel_0,
-                             DEMO_PWM_DISABLE_MAP_OP(kPWM_FaultDisable_0 | kPWM_FaultDisable_1 | kPWM_FaultDisable_2 | kPWM_FaultDisable_3));
-    PWM_SetupFaultDisableMap(BOARD_PWM_BASEADDR, kPWM_Module_2, kPWM_PwmA, kPWM_faultchannel_0,
-                             DEMO_PWM_DISABLE_MAP_OP(kPWM_FaultDisable_0 | kPWM_FaultDisable_1 | kPWM_FaultDisable_2 | kPWM_FaultDisable_3));
+    PWM_SetupFaultDisableMap(BOARD_PWM_BASEADDR, kPWM_Module_0, kPWM_PwmA, kPWM_faultchannel_0, DEMO_PWM_DISABLE_MAP_OP(kPWM_FaultDisable_0 | kPWM_FaultDisable_1 | kPWM_FaultDisable_2 | kPWM_FaultDisable_3));
+    PWM_SetupFaultDisableMap(BOARD_PWM_BASEADDR, kPWM_Module_1, kPWM_PwmA, kPWM_faultchannel_0, DEMO_PWM_DISABLE_MAP_OP(kPWM_FaultDisable_0 | kPWM_FaultDisable_1 | kPWM_FaultDisable_2 | kPWM_FaultDisable_3));
+    PWM_SetupFaultDisableMap(BOARD_PWM_BASEADDR, kPWM_Module_2, kPWM_PwmA, kPWM_faultchannel_0, DEMO_PWM_DISABLE_MAP_OP(kPWM_FaultDisable_0 | kPWM_FaultDisable_1 | kPWM_FaultDisable_2 | kPWM_FaultDisable_3));
     /* 
      * Call the init function with demo configuration.
      * Recommend to invoke API PWM_SetupPwm after PWM and fault configuration, because reference manual advises to
@@ -590,34 +561,30 @@ int main(void)
     /* Set the load okay bit for all submodules to load registers from their buffer */
     PWM_SetPwmLdok(BOARD_PWM_BASEADDR, kPWM_Control_Module_0 | kPWM_Control_Module_1 | kPWM_Control_Module_2, true);
 
+    f_pwm = APP_DEFAULT_PWM_FREQUENCY;
+
+
+    amplitude_max = 1.0f / sqrtf(3.0f);
+
+    amplitude_normalized = 0.1f;
+
+    amplitude_q15 = 0;
+
+    phase_step = (uint32_t)(int32_t)round((double)frequency * 4294967296.0 / (double)f_pwm);
+
     /* Start the PWM generation from Submodules 0, 1 and 2 */
     PWM_StartTimer(BOARD_PWM_BASEADDR, kPWM_Control_Module_0 | kPWM_Control_Module_1 | kPWM_Control_Module_2);
 
     PWM_ClearStatusFlags(BOARD_PWM_BASEADDR, kPWM_Module_0, kPWM_CompareVal1Flag);
     PWM_EnableInterrupts(BOARD_PWM_BASEADDR, kPWM_Module_0, kPWM_CompareVal1InterruptEnable);
 
-    f_pwm = APP_DEFAULT_PWM_FREQUENCY;
-
-    for (uint32_t i = 0; i < LUT_SIZE; i++)
-        {
-        cos_lut[i] = cosf(2.0f * PI * i / LUT_SIZE);
-        }
-
-    f_e = (float)frequency;
-
-    amplitude_max = 1.0f / sqrtf(3.0f);
-
-    amplitude_normalized = 0.1f;
-
-    amplitude = amplitude_max * amplitude_normalized;
-
-    delta_theta = 2.0f * PI * f_e / f_pwm;
-
     NVIC_ClearPendingIRQ(FLEXPWM0_SUBMODULE0_IRQn);
 
     EnableIRQ(FLEXPWM0_SUBMODULE0_IRQn);
 
+    /* Keep the power stage disabled during offset calibration. */
     ADC_CurrentCalibration();
+    amplitude_q15 = (int32_t)roundf(amplitude_max * amplitude_normalized * 32768.0f);
 
     while (1U)
         {
@@ -629,9 +596,7 @@ int main(void)
             {
             if ((frequency >= -50) && (frequency <= 50))
                 {
-                f_e = (float)frequency;
-
-                delta_theta = 2.0f * PI * f_e / f_pwm;
+                phase_step = (uint32_t)(int32_t)round((double)frequency * 4294967296.0 / (double)f_pwm);
 
                 PRINTF("\r\nF_e = %d Hz\r\n", frequency);
                 }
