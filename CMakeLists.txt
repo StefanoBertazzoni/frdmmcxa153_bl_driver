@@ -43,3 +43,10 @@ mcux_add_armgcc_configuration(
     TARGETS debug
     CC "-O2"
 )
+
+mcux_add_macro(
+    CC "-DPRINTF_ADVANCED_ENABLE=1\
+       -DPRINTF_FLOAT_ENABLE=1\
+       -DSCANF_ADVANCED_ENABLE=1\
+       -DSCANF_FLOAT_ENABLE=1"
+)
