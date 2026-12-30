@@ -7,7 +7,7 @@
  */
 
 /*
- * M3-L24 - FRDM-MCXA153, prova temporizzata con uscite REALI, 20 kHz.
+ * M3-L26 - FRDM-MCXA153, prova temporizzata con uscite REALI, 20 kHz.
  * NON alimentare il ponte per il collaudo dei pin. Driver disabilitati.
  * Verificare su tutte e sei le uscite polarita', dead time, avvio e arresto.
  * L'installazione richiede protezioni hardware indipendenti e arresto fisico.
@@ -28,7 +28,22 @@
  * Dopo i primi 500 ms confronta anche le RMS campionate su blocchi di
  * 100 ms con 2000 conteggi per fase. Soglia di prova, non dato di targa.
  * Non riparte da solo. Il rotore puo' proseguire per inerzia.
- * L24. x 3 e m 5 hanno 20000 periodi PI (1 s), inclusi i primi 400
+ * L26. x 6 varia Id, x 7 varia Iq. Entrambi usano il percorso di x 3
+ * (run_kind=3) con gli stessi controlli e il consenso monouso di x 2.
+ * Run riporta il comando effettivo. Nei 1000 ms PI riduce il riferimento
+ * scelto di 120 conteggi da 300 a 600 ms, lasciando invariato l'altro.
+ * Se il riferimento scelto e' <= 120 esegue x 3 senza gradino (Step=SKIP).
+ * Fase imposta a 40 Hz, nessuna stima della coppia da questa prova.
+ * Win e Track usano il riferimento effettivo (Track ne riporta la media).
+ * Edge confronta i primi 100 ms dopo ogni fronte con i 100 ms precedenti,
+ * alla stessa fase imposta a 40 Hz. Media mobile di 5 ms, passo 2.5 ms.
+ * T90_us e' il tempo a fine prima media >=90% confermata dalla successiva,
+ * oppure NA. Over_raw stima l'eccesso sul gradino. Il massimo assoluto
+ * della variazione sull'altro asse e' Qpk_raw in x 6 e Dpk_raw in x 7.
+ * Sono stime sensibili al rumore residuo.
+ * ErrD e ErrQ sono riferimento meno misura media negli ultimi 100 ms
+ * del livello raggiunto. Tutte le correnti sono in conteggi ADC.
+ * x 3, x 6, x 7 e m 5 hanno 20000 periodi PI (1 s), inclusi i primi 400
  * di transizione (20 ms). Seguono 19600 periodi a peso pieno (980 ms).
  * m 5 DRY a bus scollegato, uscite mascherate. Leggere m 0 dopo 1.3 s.
  * m 3, m 4 e x 4 mantengono 400 + 1600 periodi (100 ms totali).
@@ -102,7 +117,7 @@
  * x 4 riporta OL_OK e AVG_OK senza applicare i PI o concedere Ready.
  * Con x 0, Gate indica il primo motivo di rifiuto. WAIT = non valutata.
  * x 0 dopo 2 s per x 3, dopo 1.2 s per x 2 e x 4. Unita' Q15 di duty.
- * M3-L24 mantiene i guadagni della prova 2703/27 per entrambi gli assi.
+ * M3-L26 mantiene i guadagni della prova 2703/27 per entrambi gli assi.
  * Durante il PWM reale in anello aperto, con foc_mode=0, si omette la
  * verifica PI di banco. vd_pi_q15, vq_pi_q15 e pi_track_* mantengono
  * l'ultimo valore finche' M3 non li aggiorna. Correnti d/q, osservatore,
@@ -151,7 +166,7 @@
  * Con EndN < 2000 i risultati sono parziali. Nessuna divisione RMS in ISR.
  * m 0 durante M3 chiede il rientro. Non e' un comando di arresto.
  * Stage 0 riposo, 1 precarica, 2 anello aperto, 3 M3, 4 coda, 5 fine,
- * 6 guasto, 7 ascolto. Run indica l'ultima richiesta. Ready abilita solo x 3.
+ * 6 guasto, 7 ascolto. Run indica l'ultima richiesta. Ready abilita x 3, x 6 o x 7.
  * MaxU/V/W = massimi assoluti di fase dall'apertura. Signs=63 indica entrambe
  * le polarita' viste su ogni fase negli ultimi 100 ms della verifica in OL.
  * AvgSigns verifica di nuovo i sei segni durante la media prima dei PI.
@@ -227,7 +242,7 @@
 #define OC_PHASE_LIMIT_RAW 6000
 #endif
 #if OC_PHASE_LIMIT_RAW != 6000
-#error "M3-L24 richiede una soglia di 6000 conteggi per fase"
+#error "M3-L26 richiede una soglia di 6000 conteggi per fase"
 #endif
 #ifndef BL_PEAK_TRACE
 #define BL_PEAK_TRACE 0
@@ -1206,6 +1221,15 @@ static inline PWM_Duties_t M2_Select(uint32_t frame, uint32_t target_index, PWM_
 #if (M3_LONG_FRAMES != APP_DEFAULT_PWM_FREQUENCY) || (M3_LONG_FRAMES * 65536ULL > 2147483647ULL)
 #error "Controllare la durata PI e i limiti delle somme di tracking"
 #endif
+#define M3_STEP_RAW 120
+#define M3_STEP_START (3U * M3_WINDOW)
+#define M3_STEP_END (6U * M3_WINDOW)
+#define STEP_BIN 50U
+#define STEP_BINS (M3_WINDOW / STEP_BIN)
+#define STEP_PERIOD (APP_DEFAULT_PWM_FREQUENCY / 40U / STEP_BIN)
+#if M3_WINDOW != 2000U || M3_TRACK_BLOCKS != 10U || STEP_BIN != 50U || STEP_PERIOD != 10U
+#error "Ricalcolare finestre e fase delle prove x 6 e x 7"
+#endif
 #define M3_RETURN 64U
 #define M3_BLEND_FRAMES 400U
 #if (M3_BLEND_FRAMES < 1U) || (M3_BLEND_FRAMES > (M3_WINDOW / 2U))
@@ -1314,6 +1338,62 @@ typedef struct
     uint32_t sat;
     } TrackBlock_t;
 static volatile TrackBlock_t track_blocks[M3_TRACK_BLOCKS];
+/* Il flag di comando cambia solo dopo aver accettato una nuova prova.
+ * I dati parziali non vengono mai usati per stimare i transitori. */
+enum { STEP_NONE = 0, STEP_ID = 6, STEP_IQ = 7 };
+static volatile uint32_t run_step;
+static volatile int32_t step_delta;
+typedef struct
+    {
+    int32_t d, q;
+    } StepBin_t;
+static volatile StepBin_t step_bins[4][STEP_BINS];
+static uint32_t step_left, step_index;
+static int32_t step_d, step_q;
+
+typedef struct
+    {
+    int32_t d, q;
+    } CurrentRefs_t;
+
+/* Riferimenti identici nel PI, nelle statistiche e nel report. */
+static inline CurrentRefs_t Step_References(uint32_t n)
+    {
+    CurrentRefs_t ref = {m3_id_ref, m3_iq_ref};
+    if ((n >= M3_STEP_START) && (n < M3_STEP_END))
+        {
+        if (run_step == STEP_IQ) ref.q += step_delta;
+        else if (run_step == STEP_ID) ref.d += step_delta;
+        }
+    return ref;
+    }
+
+/* Finestre 3,4 e 6,7. Le somme sono pubblicate solo ogni 50 campioni.
+ * Nessuna divisione o pulizia dell'intero buffer nella ISR. */
+static inline void Step_Sample(uint32_t slot, bool begin, int32_t id, int32_t iq)
+    {
+    if ((slot != 2U) && (slot != 3U) && (slot != 5U) && (slot != 6U)) return;
+    if (begin)
+        {
+        step_index = 0U;
+        step_left = STEP_BIN;
+        step_d = 0;
+        step_q = 0;
+        }
+    step_d += id;
+    step_q += iq;
+    if (--step_left != 0U) return;
+    const uint32_t row = (slot < 5U) ? slot - 2U : slot - 3U;
+    if (step_index < STEP_BINS)
+        {
+        step_bins[row][step_index].d = step_d;
+        step_bins[row][step_index].q = step_q;
+        ++step_index;
+        }
+    step_left = STEP_BIN;
+    step_d = 0;
+    step_q = 0;
+    }
 static volatile bool m3_report;
 static volatile bool m3_shadow;
 static volatile uint32_t shadow_peak_u, shadow_peak_v, shadow_peak_w;
@@ -1965,9 +2045,10 @@ static void Output_Command(float value)
         else PRINTF("\r\nx 1 stops x 5 only. x -1 to trip.\r\n");
         return;
         }
-    else if ((value == 2.0f) || (value == 3.0f) || (value == 4.0f) || (value == 5.0f))
+    else if ((value == 2.0f) || (value == 3.0f) || (value == 4.0f) || (value == 5.0f) || (value == 6.0f) || (value == 7.0f))
         {
-        uint32_t kind = (uint32_t)value;
+        const uint32_t step = (value == 7.0f) ? STEP_IQ : ((value == 6.0f) ? STEP_ID : STEP_NONE);
+        const uint32_t kind = step ? 3U : (uint32_t)value;
         uint32_t key = DisableGlobalIRQ();
         bool allow = !trip && !live && !enable_request && !foc_mode && Live_Settings() && (valid_frames >= 1000U);
         if ((kind == 3U) && !Live_Ready()) allow = false;
@@ -1976,6 +2057,7 @@ static void Output_Command(float value)
             {
             run_permit = 0U;
             run_qualified = 0U;
+            run_step = step;
             run_kind = kind;
             if ((kind == LISTEN_KIND) || (kind == 3U))
                 {
@@ -2033,12 +2115,14 @@ static void Output_Command(float value)
         EnableGlobalIRQ(key);
         if (allow && (kind == LISTEN_KIND)) PRINTF("\r\nx 5 REAL PWM, OL 40 Hz 0.08, 10 s max. x 1 stop, x -1 trip.\r\n");
         else if (allow && (kind == 4U)) PRINTF("\r\nx 4 REAL PWM, OL 0.08 to 0.075. PI comparison only. Read x 0 after 1.2 s. x -1 to trip.\r\n");
+        else if (allow && (step == STEP_IQ)) PRINTF("\r\nx 7 REAL PWM, gated PI 1 s. Iq step -%d raw at 300..600 ms, Id fixed. x -1 to trip. Read x 0 after 2 s.\r\n", M3_STEP_RAW);
+        else if (allow && (step == STEP_ID)) PRINTF("\r\nx 6 REAL PWM, gated PI 1 s. Id step -%d raw at 300..600 ms, Iq fixed. x -1 to trip. Read x 0 after 2 s.\r\n", M3_STEP_RAW);
         else if (allow && (kind == 3U)) PRINTF("\r\nx 3 REAL PWM 0.08 to 0.075, gated PI 20 ms blend + 980 ms full. x -1 to trip. Read x 0 after 2 s.\r\n");
         else if (allow) PRINTF("\r\nx 2 REAL PWM 0.08 to 0.075, OL 1 s. x -1 to trip. Read x 0 after 1.2 s.\r\n");
-        else PRINTF("\r\nRefused. Check x 0, f 40, a 0.08, d 524, idle for 50 ms. x 3 requires Ready=1.\r\n");
+        else PRINTF("\r\nRefused. Check x 0, f 40, a 0.08, d 524, idle for 50 ms. x 3, x 6 or x 7 requires Ready=1.\r\n");
         return;
         }
-    else if (value != 0.0f) PRINTF("\r\nx 0 status/ack, x 2 OL, x 3 OL+PI, x 4 OL+virtual PI, x 5 listen 10 s, x 1 stop listen, x -1 latch off.\r\n");
+    else if (value != 0.0f) PRINTF("\r\nx 0 status/ack, x 2 OL, x 3 OL+PI, x 6 OL+PI Id step, x 7 OL+PI Iq step, x 4 OL+virtual PI, x 5 listen 10 s, x 1 stop listen, x -1 latch off.\r\n");
     Output_Status(value == 0.0f);
     }
 
@@ -2068,27 +2152,105 @@ static void Shadow_Report(void)
 
 /* Solo main, dopo la prova. Le somme sono calcolate su tutti i campioni
  * validi, anche quando il blocco finale e' parziale. */
+/* Solo main, dopo fine prova. Prima del fronte, quattro periodi
+ * elettrici forniscono la media per ogni fase. La sottrazione riduce
+ * la componente periodica senza modificare la retroazione del PI. */
+static void Step_Edge(uint32_t row, int direction, uint32_t last)
+    {
+    const volatile StepBin_t *pre = step_bins[row];
+    const volatile StepBin_t *post = step_bins[row + 1U];
+    const int cycles = (int)(STEP_BINS / STEP_PERIOD);
+    const int scale = 2 * cycles * (int)STEP_BIN;
+    int32_t old_d = 0;
+    int32_t old_q = 0;
+    const bool q_step = (run_step == STEP_IQ);
+    int peak_response = 0;
+    int peak_cross = 0;
+    int t90 = 0;
+    bool above = false;
+    for (uint32_t i = 0U; i < STEP_BINS; ++i)
+        {
+        int32_t d = post[i].d * cycles;
+        int32_t q = post[i].q * cycles;
+        for (uint32_t j = i % STEP_PERIOD; j < STEP_BINS; j += STEP_PERIOD)
+            {
+            d -= pre[j].d;
+            q -= pre[j].q;
+            }
+        if (i != 0U)
+            {
+            const int move_d = d + old_d;
+            const int move_q = q + old_q;
+            const int response = direction * (q_step ? move_q : move_d);
+            const int other = q_step ? move_d : move_q;
+            const int cross = (other < 0) ? -other : other;
+            if (response > peak_response) peak_response = response;
+            if (cross > peak_cross) peak_cross = cross;
+            const bool hit = (response >= (M3_STEP_RAW * 9 * scale / 10));
+            if (hit && above && !t90) t90 = (int)i * 2500;
+            above = hit;
+            }
+        old_d = d;
+        old_q = q;
+        }
+    const int excess = End_Mean(peak_response, scale) - M3_STEP_RAW;
+    const CurrentRefs_t ref = Step_References(last * M3_WINDOW);
+    const int err_d = ref.d - End_Mean(track_blocks[last].d, (int)M3_WINDOW);
+    const int err_q = ref.q - End_Mean(track_blocks[last].q, (int)M3_WINDOW);
+    PRINTF("Edge=%s ", (direction < 0) ? "DOWN" : "UP");
+    if (t90) PRINTF("T90_us=%d ", t90);
+    else PRINTF("T90_us=NA ");
+    PRINTF("Over_raw=%d %s=%d ErrD=%d ErrQ=%d\r\n",
+           (excess > 0) ? excess : 0, q_step ? "Dpk_raw" : "Qpk_raw",
+           End_Mean(peak_cross, scale), err_d, err_q);
+    }
+
 static void Track_Report(void)
     {
     const uint32_t total = real_samples;
     if (!total || (total > M3_LONG_FRAMES) || live || enable_request || foc_mode) return;
     int32_t d = 0, q = 0, ad = 0, aq = 0;
+    int32_t ref_d_sum = 0;
+    int32_t ref_q_sum = 0;
+    const bool step = m3_live && (run_step != STEP_NONE);
+    const bool q_step = step && (run_step == STEP_IQ);
+    if (q_step) PRINTF("Step Iq_base=%d Delta=%d Id_ref=%d Start_ms=300 End_ms=600\r\n",
+                       (int)m3_iq_ref, (int)step_delta, (int)m3_id_ref);
+    else if (step) PRINTF("Step Id_base=%d Delta=%d Iq_ref=%d Start_ms=300 End_ms=600\r\n",
+                          (int)m3_id_ref, (int)step_delta, (int)m3_iq_ref);
     for (uint32_t i = 0U; i * M3_WINDOW < total; ++i)
         {
         const volatile TrackBlock_t *b = &track_blocks[i];
         const uint32_t left = total - i * M3_WINDOW;
         const int n = (int)((left < M3_WINDOW) ? left : M3_WINDOW);
+        const CurrentRefs_t ref = Step_References(i * M3_WINDOW);
+        ref_d_sum += ref.d * n;
+        ref_q_sum += ref.q * n;
         d += b->d;
         q += b->q;
         ad += b->abs_d;
         aq += b->abs_q;
-        PRINTF("Win=%d Start_ms=%d N=%d Id_avg=%d Iq_avg=%d MAE_d=%d MAE_q=%d Sat=%d\r\n",
+        PRINTF("Win=%d Start_ms=%d N=%d Id_avg=%d Iq_avg=%d MAE_d=%d MAE_q=%d Sat=%d",
                (int)i + 1, (int)i * 100, n, End_Mean(b->d, n), End_Mean(b->q, n),
                End_Mean(b->abs_d, n), End_Mean(b->abs_q, n), (int)b->sat);
+        if (q_step) PRINTF(" Iq_ref=%d", (int)ref.q);
+        else if (step) PRINTF(" Id_ref=%d", (int)ref.d);
+        PRINTF("\r\n");
         }
     PRINTF("Track N=%d Id_ref=%d Id_avg=%d MAE_d=%d Iq_ref=%d Iq_avg=%d MAE_q=%d\r\n",
-           (int)total, (int)m3_id_ref, End_Mean(d, (int)total), End_Mean(ad, (int)total),
-           (int)m3_iq_ref, End_Mean(q, (int)total), End_Mean(aq, (int)total));
+           (int)total, End_Mean(ref_d_sum, (int)total), End_Mean(d, (int)total), End_Mean(ad, (int)total),
+           End_Mean(ref_q_sum, (int)total), End_Mean(q, (int)total), End_Mean(aq, (int)total));
+    if (!step) return;
+    if (!step_delta) PRINTF("Step=SKIP %s too small\r\n", q_step ? "Iq_base" : "Id_base");
+    else if ((total != M3_LONG_FRAMES) || (m3_sent != total) ||
+             (m3_reason != END_NORMAL) || (m3_returned != M3_RETURN) ||
+             (run_stage != RUN_DONE) || timing_code || trip)
+        PRINTF("Step=INCOMPLETE\r\n");
+    else
+        {
+        Step_Edge(0U, -1, 5U);
+        Step_Edge(2U, 1, 9U);
+        }
     }
 
 static void Output_Status(bool acknowledge)
@@ -2102,6 +2264,7 @@ static void Output_Status(bool acknowledge)
     int end_peak = (int)ol_end_peak;
     int end_count = (int)ol_end_count;
     int kind = (int)run_kind;
+    const int command_id = ((kind == 3) && run_step) ? (int)run_step : kind;
     int stage = (int)run_stage;
     int frames = (int)live_frames;
     int pu = (int)run_u;
@@ -2133,7 +2296,7 @@ static void Output_Status(bool acknowledge)
         PRINTF("MaxSeqU=%d MaxSeqV=%d MaxSeqW=%d\r\n", (int)ol_max_seq_u, (int)ol_max_seq_v, (int)ol_max_seq_w);
         PRINTF("EndMaxU=%d EndMaxV=%d EndMaxW=%d IdAvg=%d IqAvg=%d\r\n", (int)ol_max_u, (int)ol_max_v, (int)ol_max_w, End_Mean(ol_sum_d, end_count), End_Mean(ol_sum_q, end_count));
         }
-    PRINTF("Run=%d Stage=%d Frames=%d MaxU=%d MaxV=%d MaxW=%d Signs=%d AvgSigns=%d Ready=%d\r\n", kind, stage, frames, pu, pv, pw, signs, avg, ready);
+    PRINTF("Run=%d Stage=%d Frames=%d MaxU=%d MaxV=%d MaxW=%d Signs=%d AvgSigns=%d Ready=%d\r\n", command_id, stage, frames, pu, pv, pw, signs, avg, ready);
     PRINTF("Timing=%d At=%d Frame=%d ADC=%d\r\n", code, at, expected, received);
     if (frozen && (kind != 0) && (kind != (int)LISTEN_KIND))
         {
@@ -2160,7 +2323,7 @@ static void Output_Status(bool acknowledge)
     if (fault)
         {
         PRINTF("Cleared=%d FaultNow=%d QuietN=%d ResetRequired=%d\r\n", (int)cleared, (int)trip, quiet, hard);
-        if (cleared && !trip) PRINTF("PWM masked. Wait 50 ms before x 2, x 4 or x 5. New x 2 required for x 3.\r\n");
+        if (cleared && !trip) PRINTF("PWM masked. Wait 50 ms before x 2, x 4 or x 5. New x 2 required for x 3, x 6 or x 7.\r\n");
         }
     }
 
@@ -2194,6 +2357,7 @@ static inline void M3_Begin(bool shadow)
     m3_first = 0U;
     m3_current_peak = 0U;
     m3_active_peak = 0U;
+    step_delta = 0;
     m3_id_ref = 0;
     m3_iq_ref = 0;
     m3_sum_d = 0;
@@ -2373,13 +2537,20 @@ static inline void M3_Sample(int32_t id, int32_t iq)
             {
             m3_id_ref = m3_sum_d / (int32_t)M3_WINDOW;
             m3_iq_ref = m3_sum_q / (int32_t)M3_WINDOW;
+            if (m3_live && !m3_shadow && (run_step != STEP_NONE))
+                {
+                const int32_t base = (run_step == STEP_IQ) ? m3_iq_ref : m3_id_ref;
+                if (base > M3_STEP_RAW) step_delta = -M3_STEP_RAW;
+                }
             }
         return;
         }
     if (m3_state != TEST_PI) return;
-    int32_t ed = m3_id_ref - id;
-    int32_t eq = m3_iq_ref - iq;
-    bool first = (m3_sent == 0U);
+    const uint32_t sent = m3_sent;
+    const CurrentRefs_t ref = Step_References(sent);
+    const int32_t ed = ref.d - id;
+    const int32_t eq = ref.q - iq;
+    bool first = (sent == 0U);
     if (first)
         {
         pi_d_fixed.integral = (int64_t)m3_vd0 * (1LL << PI_OUT_SHIFT) - ((int64_t)pi_d_fixed.kp + pi_d_fixed.ki_ts) * ed;
@@ -2421,7 +2592,7 @@ static inline void M3_Sample(int32_t id, int32_t iq)
         {
         const uint32_t slot = track_slot;
         const uint32_t n = real_samples;
-        if ((slot >= M3_TRACK_BLOCKS) || (n != m3_sent))
+        if ((slot >= M3_TRACK_BLOCKS) || (n != sent))
             {
             Trip_Stop(TRIP_CONTROL, current_u_raw, current_v_raw, current_w_raw);
             return;
@@ -2444,6 +2615,7 @@ static inline void M3_Sample(int32_t id, int32_t iq)
             b->abs_q += (int32_t)Shadow_Abs(eq);
             if (m3_streak) ++b->sat;
             }
+        if (step_delta) Step_Sample(slot, n == start, id, iq);
         if (n + 1U == start + M3_WINDOW) track_slot = slot + 1U;
         real_samples = n + 1U;
         }
@@ -2452,7 +2624,6 @@ static inline void M3_Sample(int32_t id, int32_t iq)
      * La richiesta integrale e la protezione per saturazione restano
      * quelle del PI completo. Il rientro parte dalla correzione pesata.
      * |delta| <= 160, quindi entrambi i prodotti entrano in int32_t. */
-    const uint32_t sent = m3_sent;
     if (sent < M3_BLEND_FRAMES)
         {
         vd = m3_vd0 + M3_WeightedDelta(vd - m3_vd0, sent);
@@ -3223,14 +3394,14 @@ int main(void)
     if (!adc_cal_valid) Timing_Stop(7U, m2_frame, 0, 0, 0);
     if ((adc_offset_u < 30000) || (adc_offset_u > 35500) || (adc_offset_v < 30000) || (adc_offset_v > 35500) || (adc_offset_w < 30000) || (adc_offset_w > 35500)) Trip_Stop(TRIP_OFFSET, 0, 0, 0);
     if (((BOARD_PWM_BASEADDR)->MASK & OC_BITS) != OC_BITS) Trip_Stop(TRIP_MASK, 0, 0, 0);
-    PRINTF("\r\nM3-L24. x 2/3/4 OL 0.08 to 0.075. x 3 gated real PI 20 ms blend + 980 ms full.\r\n");
+    PRINTF("\r\nM3-L26. x 2/3/4 OL 0.08 to 0.075. x 3 gated real PI 20 ms blend + 980 ms full.\r\n");
 #if BL_ALLOW_ISOLATED_PEAKS
     PRINTF("Entry < %d. Up to %d isolated peaks >= %d per window. Neighbors < %d.\r\n",
            (int)ENTRY_ISOLATED_EXCL, (int)ENTRY_ISOLATED_MAX, (int)ENTRY_PEAK_EXCL, (int)LIVE_ENTRY_MAX);
 #else
     PRINTF("Entry L22 < %d.\r\n", (int)ENTRY_PEAK_EXCL);
 #endif
-    PRINTF("LoadPct<=100. SeqLimit=5. OL RMS<2000. PWM masked at boot. x 0 status/ack. m 3 DRY. m 4 DRY PeakTest. m 5 DRY PI 1 s. x 2, x 3, x 4, x 5 ENABLE OUTPUTS. x 5 listen 10 s, x 1 stop listen. x 4 = virtual PI only on REAL open-loop PWM. x -1 software stop.\r\n");
+    PRINTF("LoadPct<=100. SeqLimit=5. OL RMS<2000. PWM masked at boot. x 0 status/ack. m 3 DRY. m 4 DRY PeakTest. m 5 DRY PI 1 s. x 2, x 3, x 4, x 5, x 6, x 7 ENABLE OUTPUTS. x 6 = x 3 with Id step. x 7 = x 3 with Iq step. x 5 listen 10 s, x 1 stop listen. x 4 = virtual PI only on REAL open-loop PWM. x -1 software stop.\r\n");
     Output_Status(false);
     amplitude_q15 = (int32_t)roundf(amplitude_max * amplitude_normalized * 32768.0f);
 
@@ -3239,7 +3410,7 @@ int main(void)
 
     while (1U)
         {
-        PRINTF("\r\nCommand: [f %d] [a %.2f] [i %d] [d %d] [l 0] [p 0] [r 0] [m 0/1/2/3/4/5] [x 0/-1/1/2/3/4/5] [t 0/1]",  frequency, amplitude_normalized, inductance_amplitude_q15, deadtime_q15);
+        PRINTF("\r\nCommand: [f %d] [a %.2f] [i %d] [d %d] [l 0] [p 0] [r 0] [m 0/1/2/3/4/5] [x 0/-1/1/2/3/4/5/6/7] [t 0/1]",  frequency, amplitude_normalized, inductance_amplitude_q15, deadtime_q15);
 
         if (SCANF(" %c %f", &command, &value) == 2)
             {
