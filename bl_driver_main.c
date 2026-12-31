@@ -7,7 +7,7 @@
  */
 
 /*
- * M3-L36e - FRDM-MCXA153, prove con uscite REALI, x 8 continuo, 20 kHz.
+ * M3-L37a - FRDM-MCXA153, prove con uscite REALI, x 8 continuo, 20 kHz.
  * NON alimentare il ponte per il collaudo dei pin. Driver disabilitati.
  * Verificare su tutte e sei le uscite polarita', dead time, avvio e arresto.
  * L'installazione richiede protezioni hardware indipendenti e arresto fisico.
@@ -38,6 +38,22 @@
  * non identifica lo stato del bus. Nessun dato di n 1 entra nei PI.
  * L29a. Riduzione RAM di 1280 byte tramite unione delle diagnostiche
  * a gradino e I/f. Invariati campionamento, logger e protezioni.
+ * L37a. Preparazione I/f a PWM mascherato e interrupt abilitati.
+ * Verifica di nuovo i consensi prima della pubblicazione atomica.
+ * Durante RUN_PRIME I/f non si aggiorna il PI ausiliario di tracking OL.
+ * Prime37 mostra CNT di SM0 alla prima e all'ultima ISR ADC di attesa,
+ * prima del controllo di scadenza. Nessun recupero automatico del fault.
+ * L37. Passaggio singolo I/f -> FOC -> I/f con arresto automatico.
+ * m 10 da fermo a bus DC scollegato. PWM mascherato, origine SIM.
+ * x 9 richiede m 10 riuscito nello stesso boot e x 8 gia' a regime.
+ * x 8 rimane in I/f se x 9 e' rifiutato. x 1 stop, x -1 trip software.
+ * Durate, riferimenti, guadagni, soglie e sganci invariati da L36e.
+ * T37 si aggancia al comando anche in REAL. LeftMin e' misurato prima
+ * del controllo finale ADC e non comprende l'epilogo dell'interrupt.
+ * Duty37 misura la variazione fra terne SVPWM richieste, non i gate.
+ * In SIM la terna e' osservata prima di sostituirla con il neutro.
+ * FOC37 riporta le correnti ai tick di calcolo. Align37 le riallinea
+ * al comando di due periodi prima. I dati sono conteggi, non Nm.
  * L36e. PI I/f a 32 bit con limiti dimostrati e verificati sotto.
  * T36 Active misura il margine minimo alla pubblicazione ADC sui
  * campioni validi di m 10 dal primo ingresso alla fine del ritorno.
@@ -240,7 +256,7 @@
  * x 4 riporta OL_OK e AVG_OK senza applicare i PI o concedere Ready.
  * Con x 0, Gate indica il primo motivo di rifiuto. WAIT = non valutata.
  * x 0 dopo 2 s per x 3, dopo 1.2 s per x 2 e x 4. Unita' Q15 di duty.
- * M3-L36e mantiene i guadagni della prova 2703/27 per entrambi gli assi.
+ * M3-L37a mantiene i guadagni della prova 2703/27 per entrambi gli assi.
  * Durante il PWM reale in anello aperto, con foc_mode=0, si omette la
  * verifica PI di banco. vd_pi_q15, vq_pi_q15 e pi_track_* mantengono
  * l'ultimo valore finche' M3 non li aggiorna. Correnti d/q, osservatore,
@@ -366,7 +382,7 @@
 #define OC_PHASE_LIMIT_RAW 6000
 #endif
 #if OC_PHASE_LIMIT_RAW != 6000
-#error "M3-L36e richiede una soglia di 6000 conteggi per fase"
+#error "M3-L37a richiede una soglia di 6000 conteggi per fase"
 #endif
 #ifndef BL_PEAK_TRACE
 #define BL_PEAK_TRACE 0
@@ -1692,6 +1708,19 @@ typedef struct
     } H36_Report_t;
 static volatile H36_Report_t h36;
 
+/* Ogni calcolo n prepara il comando per n+2. Contatori relativi
+ * k=1..400 ingresso, 401..500 pieno, 501..900 ritorno.
+ * Lo stato e' azzerato da IF_Reset prima di ciascuna sessione.
+ * Solo ISR PWM scrive i risultati, letti dal main dopo lo stop. */
+typedef struct
+    {
+    PWM_Duties_t prev;
+    uint32_t armed, n, first, to_full, to_back, last, peak, peak_k;
+    int32_t d, q;
+    uint32_t aligned;
+    } H37_Diag_t;
+static volatile H37_Diag_t h37;
+
 /* Misura passiva. Nessun calcolo di durata e nessuna stampa nelle ISR.
  * Il contatore SM0 e' signed center aligned. */
 #ifndef L36C_TIMING
@@ -1707,14 +1736,16 @@ static volatile H36_Report_t h36;
 #define T36_ROWS 6U
 typedef struct { int16_t enter, end; } T36_Pair;
 static volatile T36_Pair t36_pwm[T36_ROWS], t36_adc[T36_ROWS];
-static volatile uint32_t t36_pmask, t36_amask;
+static volatile uint32_t t36_pmask, t36_amask, t37_base;
 static volatile uint32_t t36_count, t36_worst_n;
 static volatile int32_t t36_latest;
+static volatile T36_Pair prime37_first, prime37_last;
+static volatile uint32_t prime37_n;
 static inline void T36_Record(volatile T36_Pair *rows, volatile uint32_t *mask,
                               int16_t start, int16_t end)
     {
-    const uint32_t k = live_frames - T36_BASE;
-    if (k < T36_ROWS && h36.dry)
+    const uint32_t k = live_frames - t37_base;
+    if (k < T36_ROWS && h36.state != H36_IDLE)
         {
         rows[k].enter = start;
         rows[k].end = end;
@@ -1835,12 +1866,16 @@ static inline void Obs_Collect(BL_Vector_t filtered)
         }
     }
 
-/* Chiamata solo all'accettazione del comando, con IRQ sospesi. */
+/* Solo main, da fermo. Nessuna ISR I/f e' attiva durante il reset.
+ * I consensi di avvio sono ricontrollati in IF_Arm prima di pubblicare. */
 static void IF_Reset(bool continuous)
     {
     h36_skip_published = 0U;
     h36 = (H36_Report_t){0};
+    h37 = (H37_Diag_t){0};
 #if L36C_TIMING
+    prime37_n = 0U;
+    t37_base = T36_BASE;
     t36_pmask = t36_amask = 0U;
     t36_count = t36_worst_n = 0U;
     t36_latest = -32768;
@@ -2685,6 +2720,58 @@ static void Noise_Report(uint32_t n)
         }
     }
 
+/* Il solo produttore di comandi e' il main. In idle l'ADC continua a
+ * pubblicare campioni e puo' sganciare, ma non aggiorna i dati I/f.
+ * Mai cancellare un trip o pubblicare una partenza se cambia il consenso. */
+static inline bool IF_CanArm(void)
+    {
+    return !trip && !reset_required && !live && !enable_request && !foc_mode &&
+           !m2_armed && !adc_cal_active && (run_stage == RUN_IDLE || run_stage == RUN_DONE) &&
+           Live_Settings() && valid_frames >= 1000U &&
+           (((BOARD_PWM_BASEADDR)->MASK & OC_BITS) == OC_BITS);
+    }
+
+static bool IF_Arm(bool dry, bool continuous, bool handover)
+    {
+    if (!IF_CanArm()) return false;
+    /* Gli azzeramenti e i confronti float restano fuori dalla sezione
+     * critica. Le statistiche OL si inizializzano solo nelle prove OL. */
+    IF_Reset(continuous);
+    listen_stop = 0U;
+    listen_count = 0U;
+    listen_sq_u = 0U;
+    listen_sq_v = 0U;
+    listen_sq_w = 0U;
+    run_signs = 0U;
+    avg_signs = 0U;
+    run_u = run_v = run_w = 0U;
+    live_frames = live_peak = live_peak_frame = 0U;
+    ol_end_count = ol_end_peak = 0U;
+    const uint32_t key = DisableGlobalIRQ();
+    const bool allow = IF_CanArm();
+    if (allow)
+        {
+        run_permit = 0U;
+        run_qualified = 0U;
+        run_step = STEP_NONE;
+        run_kind = dry ? IF_DRY_KIND : IF_REAL_KIND;
+        run_prime = continuous ? 3U : 2U;
+        m3_report = false;
+        m2_report = false;
+        if (handover)
+            {
+            h36_dry_ok = 0U;
+            h36.dry = 1U;
+            h36.state = H36_WAIT;
+            }
+        run_stage = RUN_PRIME;
+        if (dry) foc_mode = IF_DRY_MODE;
+        else enable_request = 1U;
+        }
+    EnableGlobalIRQ(key);
+    return allow;
+    }
+
 static void Output_Dispatch(float value, bool dry_if)
     {
     if (value == -1.0f) Trip_Stop(TRIP_MANUAL, current_u_raw, current_v_raw, current_w_raw);
@@ -2718,84 +2805,79 @@ static void Output_Dispatch(float value, bool dry_if)
         {
         const uint32_t step = (value == 7.0f) ? STEP_IQ : ((value == 6.0f) ? STEP_ID : STEP_NONE);
         const uint32_t kind = dry_if ? IF_DRY_KIND : (step ? 3U : (uint32_t)value);
-        uint32_t key = DisableGlobalIRQ();
-        bool allow = !trip && !live && !enable_request && !foc_mode && Live_Settings() && (valid_frames >= 1000U);
-        if ((kind == 3U) && !Live_Ready()) allow = false;
-        if (((BOARD_PWM_BASEADDR)->MASK & OC_BITS) != OC_BITS) allow = false;
-        if (allow)
+        bool allow;
+        if (IF_Kind(kind))
+            allow = IF_Arm(dry_if,!dry_if || value == 7.0f || value == 10.0f,
+                           dry_if && value == 10.0f);
+        else
             {
-            run_permit = 0U;
-            run_qualified = 0U;
-            run_step = dry_if ? STEP_NONE : step;
-            run_kind = kind;
-            if (IF_Kind(kind))
+            uint32_t key = DisableGlobalIRQ();
+            allow = !trip && !live && !enable_request && !foc_mode && Live_Settings() && (valid_frames >= 1000U);
+            if ((kind == 3U) && !Live_Ready()) allow = false;
+            if (((BOARD_PWM_BASEADDR)->MASK & OC_BITS) != OC_BITS) allow = false;
+            if (allow)
                 {
-                IF_Reset(!dry_if || value == 7.0f || value == 10.0f);
-                if (dry_if && value == 10.0f)
+                run_permit = 0U;
+                run_qualified = 0U;
+                run_step = step;
+                run_kind = kind;
+                obs_generation = 0U;
+                if ((kind == LISTEN_KIND) || (kind == 3U))
                     {
-                    h36_dry_ok = 0U;
-                    h36.dry = 1U;
-                    h36.state = H36_WAIT;
+                    listen_stop = 0U;
+                    listen_count = 0U;
+                    listen_sq_u = 0U;
+                    listen_sq_v = 0U;
+                    listen_sq_w = 0U;
                     }
-                }
-            else obs_generation = 0U;
-            if ((kind == LISTEN_KIND) || (kind == 3U) || IF_Kind(kind))
-                {
-                listen_stop = 0U;
-                listen_count = 0U;
-                listen_sq_u = 0U;
-                listen_sq_v = 0U;
-                listen_sq_w = 0U;
-                }
-            /* Due tick neutri, poi il primo intervallo ADC completo per m 7 e x 8. */
-            run_prime = (IF_Kind(kind) && if_continuous) ? 3U : 2U;
-            run_stage = RUN_PRIME;
-            run_signs = 0U;
-            avg_signs = 0U;
-            run_u = 0U;
-            run_v = 0U;
-            run_w = 0U;
-            live_frames = 0U;
-            live_peak = 0U;
-            live_peak_frame = 0U;
-            ol_end_peak = 0U;
-            ol_end_count = 0U;
-            ol_u1 = (OL_Phasor_t){0, 0};
-            ol_v1 = (OL_Phasor_t){0, 0};
-            ol_w1 = (OL_Phasor_t){0, 0};
-            Entry_Reset(&entry_ol);
-            Entry_Reset(&entry_avg);
+                run_prime = 2U;
+                run_stage = RUN_PRIME;
+                run_signs = 0U;
+                avg_signs = 0U;
+                run_u = 0U;
+                run_v = 0U;
+                run_w = 0U;
+                live_frames = 0U;
+                live_peak = 0U;
+                live_peak_frame = 0U;
+                ol_end_peak = 0U;
+                ol_end_count = 0U;
+                ol_u1 = (OL_Phasor_t){0, 0};
+                ol_v1 = (OL_Phasor_t){0, 0};
+                ol_w1 = (OL_Phasor_t){0, 0};
+                Entry_Reset(&entry_ol);
+                Entry_Reset(&entry_avg);
 #if BL_PEAK_TRACE
-            if (kind == 4U)
-                {
-                Trace_Reset(&trace_ol);
-                Trace_Reset(&trace_avg);
-                }
+                if (kind == 4U)
+                    {
+                    Trace_Reset(&trace_ol);
+                    Trace_Reset(&trace_avg);
+                    }
 #endif
-            ol_max_u = 0U;
-            ol_max_v = 0U;
-            ol_max_w = 0U;
-            ol_over_u = 0U;
-            ol_over_v = 0U;
-            ol_over_w = 0U;
-            ol_seq_u = 0U;
-            ol_seq_v = 0U;
-            ol_seq_w = 0U;
-            ol_max_seq_u = 0U;
-            ol_max_seq_v = 0U;
-            ol_max_seq_w = 0U;
-            ol_sq_u = 0U;
-            ol_sq_v = 0U;
-            ol_sq_w = 0U;
-            ol_sum_d = 0;
-            ol_sum_q = 0;
-            m3_report = false;
-            m2_report = false;
-            if (dry_if) foc_mode = IF_DRY_MODE;
-            else enable_request = 1U;
+                ol_max_u = 0U;
+                ol_max_v = 0U;
+                ol_max_w = 0U;
+                ol_over_u = 0U;
+                ol_over_v = 0U;
+                ol_over_w = 0U;
+                ol_seq_u = 0U;
+                ol_seq_v = 0U;
+                ol_seq_w = 0U;
+                ol_max_seq_u = 0U;
+                ol_max_seq_v = 0U;
+                ol_max_seq_w = 0U;
+                ol_sq_u = 0U;
+                ol_sq_v = 0U;
+                ol_sq_w = 0U;
+                ol_sum_d = 0;
+                ol_sum_q = 0;
+                m3_report = false;
+                m2_report = false;
+                enable_request = 1U;
+                }
+            EnableGlobalIRQ(key);
             }
-        EnableGlobalIRQ(key);
-        if (allow && dry_if && value == 10.0f) PRINTF("\r\nm 10 DRY H36 automatic. PWM masked. Read x 0 after 3 s.\r\n");
+        if (allow && dry_if && value == 10.0f) PRINTF("\r\nm 10 DRY H37 automatic. PWM masked. Read x 0 after 3 s.\r\n");
         else if (allow && dry_if && if_continuous) PRINTF("\r\nm 7 continuous I/f DRY. PWM masked. Check up to 1 s. x 0 status, x 1 cancel/stop, x -1 trip.\r\n");
         else if (allow && dry_if) PRINTF("\r\nm 6 I/f DRY. PWM masked, simulated d/q feedback. Read m 0 after 2 s.\r\n");
         else if (allow && (kind == IF_REAL_KIND)) PRINTF("\r\nx 8 REAL PWM starts automatically after 50 ms quiet (check up to 1 s). I/f 1500 raw, 0 to 40 Hz, continuous. x 0 status, x 1 cancel/stop, x -1 trip.\r\n");
@@ -3244,6 +3326,12 @@ static void IF_Report(uint32_t kind)
            (int)(((uint64_t)if_step * 40000U) / M3_STEP_40HZ),
            (int)ISqrt32(if_vmax_sq), (unsigned)if_sat, (int)if_continuous);
     IF_PreReport(if_pre, run_stage);
+#if L36C_TIMING
+    if (prime37_n)
+        PRINTF("Prime37 N=%u FirstIn=%d FirstEnd=%d LastIn=%d LastEnd=%d Unit=ticks\r\n",
+               (unsigned)prime37_n,(int)prime37_first.enter,(int)prime37_first.end,
+               (int)prime37_last.enter,(int)prime37_last.end);
+#endif
     /* Uscite ormai mascherate, il banco resta stabile. */
     const uint32_t gen = obs_generation;
     ObsSummary_t summary = {0};
@@ -4070,6 +4158,7 @@ static void H36_Sample(int32_t d, int32_t q)
         h36.id = ref.alpha;
         h36.iq = ref.beta;
         h36_work.tag = live_frames; /* Il primo PI deve pubblicare n+1, anche al riporto. */
+        h37.armed = 1U; /* Memorizza il riferimento I/f di questo periodo. */
         h36.state = H36_IN;
         return;
         }
@@ -4442,6 +4531,50 @@ static inline void Live_Update(void)
     else Trip_Stop(TRIP_CONTROL, current_u_raw, current_v_raw, current_w_raw);
     }
 
+/* Nessun effetto sul comando, nessuna stampa o divisione.
+ * Il primo tick salva l'ultima terna interamente I/f. Un eventuale
+ * annullamento conserva il prefisso e non produce un risultato DONE. */
+static inline void H37_Observe(PWM_Duties_t duty)
+    {
+    if (h37.armed == 1U)
+        {
+        h37.prev = duty;
+        h37.armed = 2U;
+        return;
+        }
+    if (h36.state == H36_CANCEL || h36.state == H36_FAIL)
+        {
+        h37.armed = 0U;
+        return;
+        }
+    const uint32_t k = h37.n + 1U;
+    const uint32_t step = Peak3(duty.u-h37.prev.u,duty.v-h37.prev.v,duty.w-h37.prev.w);
+    h37.prev = duty;
+    h37.n = k;
+    if (step > h37.peak)
+        {
+        h37.peak = step;
+        h37.peak_k = k;
+        }
+    if (k == 1U) h37.first = step;
+    if (k == H36_RAMP+1U) h37.to_full = step;
+    if (k == H36_RAMP+H36_HOLD+1U) h37.to_back = step;
+    /* k=403..502: corrente misurata mentre e' attivo il duty
+     * emesso dal ramo FULL ai tick 401..500. Il calcolo arriva
+     * due periodi prima del corrispondente campione di corrente. */
+    if (k-(H36_RAMP+3U) < H36_HOLD && !h36.cancel)
+        {
+        h37.d += h36_work.d;
+        h37.q += h36_work.q;
+        ++h37.aligned;
+        }
+    if (k == 2U*H36_RAMP+H36_HOLD)
+        {
+        h37.last = step;
+        h37.armed = 0U;
+        }
+    }
+
 void FLEXPWM0_SUBMODULE0_IRQHandler(void)
     {
 #if L36C_TIMING
@@ -4563,6 +4696,7 @@ void FLEXPWM0_SUBMODULE0_IRQHandler(void)
                        (duty.v < 16384 - IF_VOLTAGE_Q15) || (duty.v > 16384 + IF_VOLTAGE_Q15) ||
                        (duty.w < 16384 - IF_VOLTAGE_Q15) || (duty.w > 16384 + IF_VOLTAGE_Q15)))
         Trip_Stop(TRIP_CONTROL, current_u_raw, current_v_raw, current_w_raw);
+    if (running_if && h37.armed && !trip) H37_Observe(duty);
     if (running_if && (run_kind == IF_DRY_KIND))
         {
         /* Calcolo eseguito, ma in DRY si carica solo il neutro. */
@@ -4767,6 +4901,23 @@ void ADC0_IRQHandler(void)
     /* In OL reale il PWM usa il vettore nominale. M3_PrepareVoltage
      * ricalcola il centro e M3_Sample precarica entrambi gli integratori
      * al primo campione PI. Nessun dato di tracking OL serve a M3. */
+    else if (run_stage == RUN_PRIME && IF_Kind(run_kind) && !live)
+        {
+        /* Attesa I/f con uscite mascherate. Misure, protezioni,
+         * pubblicazione ADC e osservatore restano attivi. Il PI OL
+         * di servizio non alimenta IF_Sample, che ha i propri PI. */
+#if L36C_TIMING
+        const int16_t end = T36_CNT;
+        if (!prime37_n)
+            {
+            prime37_first.enter = t36_begin;
+            prime37_first.end = end;
+            }
+        prime37_last.enter = t36_begin;
+        prime37_last.end = end;
+        ++prime37_n;
+#endif
+        }
     else if (!live || (foc_mode != 0U))
         {
         // Current errors
@@ -4818,10 +4969,11 @@ void ADC0_IRQHandler(void)
     if (running_if)
         {
         T36_Record(t36_adc,&t36_amask,t36_begin,t36_end);
-        /* Solo DRY. CNT cresce fino a VAL1. Se il PWM e' gia' pendente
+        /* SIM e ADC. CNT cresce fino a VAL1. Se il PWM e' gia' pendente
          * il campione e' stato scartato e Timing ne segnala la causa. */
         const uint32_t t36_n = live_frames;
-        if ((t36_n - (T36_BASE+2U) < 2U*H36_RAMP + H36_HOLD) && h36.dry && !trip)
+        const uint32_t t37_state = h36.state;
+        if (t37_state >= H36_IN && t37_state <= H36_BACK && !trip)
             {
             ++t36_count;
             if (t36_end > t36_latest)
@@ -5129,10 +5281,15 @@ static void H36_Start(void)
         {
         /* Se l'ADC ha gia' pubblicato n, x 9 inizia da n+1 come in L36. */
         h36_skip_published = observer_ready;
+#if L36C_TIMING
+        /* Il primo campione utilizzabile dipende da quale lato
+         * dell'IRQ ADC e' arrivato il comando seriale. */
+        t37_base = live_frames + h36_skip_published + H36_CHECK_N - 2U;
+#endif
         h36.state = H36_CHECK;
         }
     EnableGlobalIRQ(key);
-    if (ok) PRINTF("\r\nx 9 REAL. Check 25 ms, blend 20 ms, FOC 5 ms, back 20 ms, stop 100 ms. x -1 trip.\r\n");
+    if (ok) PRINTF("\r\nx 9 REAL. Check 25 ms, blend 20 ms, FOC 5 ms, back 20 ms, stop 100 ms. x 0 after 0.5 s. x -1 trip.\r\n");
     else PRINTF("\r\nx 9 refused. Need m 10 PASS this boot and x 8 at cruise without m 9. Existing run unchanged. x 1 to stop.\r\n");
     }
 
@@ -5160,7 +5317,7 @@ static void T36_Report(void)
     const int period = hi-lo+1;
     if (src <= 0 || lo >= 0 || hi <= 0)
         {
-        PRINTF("T36 Invalid SrcHz=%d INIT=%d VAL1=%d\r\n",src,lo,hi);
+        PRINTF("T37 Invalid SrcHz=%d INIT=%d VAL1=%d\r\n",src,lo,hi);
         return;
         }
     int div = 0;
@@ -5173,13 +5330,13 @@ static void T36_Report(void)
     const int calc_hz = hz/period;
     const int expected = (int)APP_DEFAULT_PWM_FREQUENCY;
     const bool scaled = hz > 0 && calc_hz == expected;
-    PRINTF("T36 Opt=%s SrcHz=%d Div=%d CntHz=%d INIT=%d VAL1=%d\r\n",
+    PRINTF("T37 Opt=%s SrcHz=%d Div=%d CntHz=%d INIT=%d VAL1=%d\r\n",
            opt,src,div,hz,lo,hi);
-    PRINTF("T36 PeriodTicks=%d CalcHz=%d TargetHz=%d Unit=%s\r\n",
+    PRINTF("T37 PeriodTicks=%d CalcHz=%d TargetHz=%d Unit=%s\r\n",
            period,calc_hz,expected,scaled ? "ns" : "ticks");
     if (t36_count)
-        PRINTF("T36 Active=%d WorstN=%d LeftMin=%d LeftTicks=%d\r\n",
-               (int)t36_count,(int)t36_worst_n,T36_Convert(hi-t36_latest,scaled ? hz : 0),
+        PRINTF("T37 Active=%d WorstN=%u LeftMin=%d LeftTicks=%d\r\n",
+               (int)t36_count,(unsigned)t36_worst_n,T36_Convert(hi-t36_latest,scaled ? hz : 0),
                (int)(hi-t36_latest));
     /* In caso di discordanza evitare di presentare tempi in ns.
      * Div=0 indica un prescaler sconosciuto. La frequenza calcolata
@@ -5191,10 +5348,10 @@ static void T36_Report(void)
         const int ps = t36_pwm[k].enter, pe = t36_pwm[k].end;
         int pwm = pe-ps;
         if (pwm < 0) pwm += period;
-        const int n = (int)(T36_BASE+k);
+        const unsigned n = (unsigned)(t37_base+k);
         if (!(t36_amask & bit))
             {
-            PRINTF("T36 N=%d PWM=%d EndCnt=%d ADC=NA\r\n",n,T36_Convert(pwm,scaled ? hz : 0),pe);
+            PRINTF("T37 N=%u PWM=%d EndCnt=%d ADC=NA\r\n",n,T36_Convert(pwm,scaled ? hz : 0),pe);
             continue;
             }
         const int as = t36_adc[k].enter, ae = t36_adc[k].end;
@@ -5204,11 +5361,11 @@ static void T36_Report(void)
         /* L'ingresso PWM segue VAL1. Ricostruire il tempo fino al VAL1
          * successivo anche quando CNT ha gia' ripreso da INIT. */
         const int left = (ps == hi ? period : hi-ps) - pwm-gap-adc;
-        PRINTF("T36 N=%d PWM=%d Gap=%d ADC=%d Left=%d\r\n",n,
+        PRINTF("T37 N=%u PWM=%d Gap=%d ADC=%d Left=%d\r\n",n,
                T36_Convert(pwm,scaled ? hz : 0),T36_Convert(gap,scaled ? hz : 0),T36_Convert(adc,scaled ? hz : 0),T36_Convert(left,scaled ? hz : 0));
         }
 #else
-    PRINTF("T36 Opt=%s CNT=OFF\r\n",opt);
+    PRINTF("T37 Opt=%s CNT=OFF\r\n",opt);
 #endif
     }
 
@@ -5218,11 +5375,11 @@ static void H36_Report(void)
     if (s == H36_IDLE) return;
     if (H36_Active() || live || foc_mode == IF_DRY_MODE)
         {
-        PRINTF("H36=BUSY State=%d Check=%d Weight=%d StopN=%d\r\n",
+        PRINTF("H37=BUSY State=%d Check=%d Weight=%d StopN=%d\r\n",
                (int)s,(int)h36.check,(int)h36.weight,(int)if_left);
         return;
         }
-    if (h36.dry) T36_Report();
+    T36_Report();
     const bool done = s == H36_DONE && h36.check == H36_CHECK_N &&
         h36.up == H36_RAMP && h36.full == H36_HOLD && h36.back == H36_RAMP &&
         !h36.weight && !trip && run_stage == RUN_DONE;
@@ -5241,20 +5398,42 @@ static void H36_Report(void)
         case H36_DIFF: why = "DeltaV"; break;
         default: break;
         }
-    PRINTF("H36=%s Src=%s Reason=%s Check=%d Blend=%d Full=%d Back=%d DryOK=%d\r\n",
+    PRINTF("H37=%s Src=%s Reason=%s Check=%d Blend=%d Full=%d Back=%d DryOK=%d\r\n",
            done ? "DONE" : (s == H36_CANCEL ? "CANCEL" : "FAIL"),
            h36.dry ? "SIM" : "ADC",why,(int)h36.check,(int)h36.up,
            (int)h36.full,(int)h36.back,(int)h36_dry_ok);
-    PRINTF("FOC36 Id_ref=%d Iq_ref=%d FullId=%d FullIq=%d Sat=%d FirstDQ_Q15=%d MaxDQ_Q15=%d\r\n",
+    PRINTF("FOC37 Id_ref=%d Iq_ref=%d FullId=%d FullIq=%d Sat=%d FirstDQ_Q15=%d MaxDQ_Q15=%d\r\n",
            (int)h36.id,(int)h36.iq,End_Mean(h36.d_full,(int)h36.full),
            End_Mean(h36.q_full,(int)h36.full),(int)h36.sat,(int)h36.first,(int)h36.worst);
+    if (h36.check)
+        {
+        const int n = (int)h36.check;
+        PRINTF("Check37 N=%d IFd=%d IFq=%d EmfD=%d EmfQ=%d\r\n",n,
+               End_Mean(h36.sum_d,n),End_Mean(h36.sum_q,n),
+               End_Mean(h36.emf_sum,n),End_Mean(h36.err_sum,n));
+        }
+    if (h37.n)
+        {
+        PRINTF("Duty37 Src=%s N=%u First=%u ToFull=%u ToBack=%u Last=%u Max=%u At=%u Unit=Q15\r\n",
+               h36.dry ? "SIM" : "ADC",(unsigned)h37.n,(unsigned)h37.first,
+               (unsigned)h37.to_full,(unsigned)h37.to_back,(unsigned)h37.last,
+               (unsigned)h37.peak,(unsigned)h37.peak_k);
+        }
+    if (h37.aligned && !h36.dry)
+        {
+        const int n = (int)h37.aligned;
+        const int md = End_Mean(h37.d,n), mq = End_Mean(h37.q,n);
+        PRINTF("Align37 Src=ADC Delay=2 N=%d Id=%d Iq=%d ErrD=%d ErrQ=%d Unit=raw\r\n",
+               n,md,mq,(int)h36.id-md,(int)h36.iq-mq);
+        }
+    else PRINTF("Align37=NA %s\r\n",h36.dry ? "SIM" : "NoFullSamples");
     }
 
 static void Shadow32_Start(void)
     {
     if (Shadow33_Busy() || h36.state != H36_IDLE)
         {
-        PRINTF("\r\nShadow33/H36 busy. x 0 status.\r\n");
+        PRINTF("\r\nShadow33/H37 busy. x 0 status.\r\n");
         return;
         }
     if (logger_active || (logger_ready && !logger_dumped))
@@ -5708,7 +5887,6 @@ int main(void)
     //uint32_t pwmVal = 4;
 
     /* Board pin, clock, debug console init */
-
     BOARD_InitHardware();
 
     ADC_C_Config();
@@ -5849,7 +6027,7 @@ int main(void)
     if (!adc_cal_valid) Timing_Stop(7U, m2_frame, 0, 0, 0);
     if ((adc_offset_u < 30000) || (adc_offset_u > 35500) || (adc_offset_v < 30000) || (adc_offset_v > 35500) || (adc_offset_w < 30000) || (adc_offset_w > 35500)) Trip_Stop(TRIP_OFFSET, 0, 0, 0);
     if (((BOARD_PWM_BASEADDR)->MASK & OC_BITS) != OC_BITS) Trip_Stop(TRIP_MASK, 0, 0, 0);
-    PRINTF("\r\nM3-L36e. H36 ADC + VAL1, T36. m 10 DRY auto. x 9 REAL one-shot FOC on running x 8 after m 10 PASS. Auto-stop if accepted. m 9 captures 25 ms in m 7 or x 8. x 0 replay with PWM masked. m 8 DRY simulation. x 8 alone stays I/f. x 2/3/4 OL 0.08 to 0.075. x 3 gated real PI 20 ms blend + 980 ms full.\r\n");
+    PRINTF("\r\nM3-L37a. I/f to FOC, T37 + Duty37 + Align37. m 10 DRY auto. x 9 REAL one-shot FOC on running x 8 after m 10 PASS. Auto-stop if accepted. m 9 captures 25 ms in m 7 or x 8. x 0 replay with PWM masked. m 8 DRY simulation. x 8 alone stays I/f. x 2/3/4 OL 0.08 to 0.075. x 3 gated real PI 20 ms blend + 980 ms full.\r\n");
 #if BL_ALLOW_ISOLATED_PEAKS
     PRINTF("Entry < %d. Up to %d isolated peaks >= %d per window. Neighbors < %d.\r\n",
            (int)ENTRY_ISOLATED_EXCL, (int)ENTRY_ISOLATED_MAX, (int)ENTRY_PEAK_EXCL, (int)LIVE_ENTRY_MAX);
